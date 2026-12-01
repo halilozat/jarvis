@@ -108,7 +108,7 @@ export class SceneStream {
 
 // ---------------------------------------------------------------- Sahne doğrulama
 
-const TIPLER = new Set(['yok', 'baslik', 'sayi', 'grafik', 'harita', 'karsilastirma', 'zaman', 'liste', 'ikon', 'kart', 'adimlar', 'alinti', 'kisi_yer', 'video']);
+const TIPLER = new Set(['yok', 'baslik', 'sayi', 'grafik', 'harita', 'karsilastirma', 'zaman', 'liste', 'ikon', 'kart', 'adimlar', 'alinti', 'kisi_yer', 'video', 'muzik']);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 /** Eksik ya da bozuk alanlı görseli "yok"a indirger (istemci asla yarım görsel çizmesin). */
@@ -128,6 +128,13 @@ function normalizeGorsel(g: any): GorselWithPhoto {
     case 'alinti': return str(g.metin) ? { tip: 'alinti', metin: str(g.metin), kaynak: str(g.kaynak), ...meta } : { tip: 'yok' };
     case 'kisi_yer': return str(g.baslik) ? { tip: 'kisi_yer', baslik: str(g.baslik), ozet: str(g.ozet), ...meta } : { tip: 'yok' };
     case 'video': return /^[\w-]{11}$/.test(str(g.youtube_id)) ? { tip: 'video', youtube_id: str(g.youtube_id), baslik: str(g.baslik), kanal: str(g.kanal) } : { tip: 'yok' };
+    case 'muzik': {
+      const tur = (['album', 'playlist', 'artist'].includes(str(g.tur)) ? str(g.tur) : 'track') as 'track' | 'album' | 'playlist' | 'artist';
+      const temel = { tip: 'muzik' as const, tur, baslik: str(g.baslik), sanatci: str(g.sanatci) };
+      if (/^[\w-]{11}$/.test(str(g.youtube_id))) return { ...temel, kaynak: 'youtube' as const, youtube_id: str(g.youtube_id) };
+      if (/^[0-9A-Za-z]{22}$/.test(str(g.spotify_id))) return { ...temel, kaynak: 'spotify' as const, spotify_id: str(g.spotify_id) };
+      return { tip: 'yok' };
+    }
     default: return { ...g, ...meta };
   }
 }
@@ -189,6 +196,9 @@ export function verifyVisual(g: GorselWithPhoto, toolText: string): GorselWithPh
       // Yalnızca araçların gerçekten bulduğu video açılır (model kimlik uyduramaz)
       // Gömme kapalıysa (S Sport) istemci "YouTube'da izle" kartı gösterir
       return toolText.includes(`"video_id":"${g.youtube_id}"`) ? { ...g, harici: isEmbeddable(g.youtube_id) === false, dikey: isShort(g.youtube_id) } : downgrade(g.baslik || 'Video bulunamadı');
+    case 'muzik':
+      // Yalnızca muzik_ara'nın gerçekten bulduğu kayıt çalar (model kimlik uyduramaz)
+      return (g.kaynak === 'youtube' ? toolText.includes(`"video_id":"${g.youtube_id}"`) : toolText.includes(`"spotify_id":"${g.spotify_id}"`)) ? g : downgrade(g.baslik || 'Şarkı bulunamadı');
     case 'kisi_yer': {
       const w = findWiki(g.wiki) ?? findWiki(g.baslik);
       if (!w || !toolText.includes(w.baslik)) return downgrade(g.baslik);
@@ -271,7 +281,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       const news = g.haber_id ? findNewsById(g.haber_id) : undefined;
       const wiki = findWiki(g.wiki) ?? (g.tip === 'kisi_yer' ? findWiki(g.baslik) : undefined);
       const ctx = { mode: photoMode, news, query: g.foto_arama, wiki, symbolic: SYMBOLIC.has(g.tip) };
-      const foto = (g.tip === 'yok' && !g.haber_id) || g.tip === 'video' ? null : await resolveFastPhoto(ctx).catch(() => null);
+      const foto = (g.tip === 'yok' && !g.haber_id) || g.tip === 'video' || g.tip === 'muzik' ? null : await resolveFastPhoto(ctx).catch(() => null);
       const index = emitted.length;
       emit({ ses: sc.ses, gorsel: { ...(g as Gorsel), haber_id: g.haber_id, foto_arama: g.foto_arama, wiki: g.wiki, foto } });
       if (!foto && g.tip !== 'yok' && g.tip !== 'video') {

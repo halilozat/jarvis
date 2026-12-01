@@ -114,6 +114,14 @@ export function WakeSettings({ cfg, device, calibrating, onCalibrate, onSave, on
       <p className="muted small">
         Alkış + ses: çift alkıştan sonra 4 sn içinde “uyan Jarvis” denmezse uykuya döner. Tek alkış, konuşma, müzik, kapı ve Jarvis’in kendi sesi tetiklemez.
       </p>
+      <label>Uyanış stili</label>
+      <div className="seg">
+        <button className={(cfg.stil ?? 'klasik') === 'klasik' ? 'on' : ''} onClick={() => onSave({ stil: 'klasik' })}>Klasik</button>
+        <button className={cfg.stil === 'atolye' ? 'on' : ''} onClick={() => onSave({ stil: 'atolye' })}>Atölye (müzik + şıklatma)</button>
+      </div>
+      <p className="muted small">
+        Atölye: uyanınca ekran karanlık kalır ve açılış müziği başlar; her parmak şıklatmanda bir modül grubu yanar (reaktör, sol panel, sağ panel, küre ve alt çubuk), sonra Jarvis seni karşılar. Şıklatma duyulmazsa 2 sn sonra kendisi geçer; <kbd>Boşluk</kbd> ya da ekrana dokunmak da bir sonrakini açar.
+      </p>
       <label>Dinleyici cihaz (mikrofon yalnızca bunda açılır)</label>
       <div className="seg">
         {DEVICES.map(d => <button key={d} className={cfg.listener === d ? 'on' : ''} onClick={() => onSave({ listener: d })}>{DEVICE_LABEL[d]}</button>)}

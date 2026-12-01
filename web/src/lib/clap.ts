@@ -187,6 +187,52 @@ export class ClapDetector {
   }
 }
 
+// ---------------------------------------------------------------- Parmak şıklatma (atölye açılışı)
+
+/**
+ * Şıklatma algılayıcısı: toplam ses yerine yalnızca 2–9 kHz enerjisine bakar. Şıklatma o bantta kısa ve keskin bir
+ * patlamadır (ortalamanın ≥ k katı) ve ~90 ms içinde söner; müzik (atölye müziğinde keskin tiz vuruş yok), konuşma
+ * ünlüleri ve uzun "ş/s" sesleri bu iki koşulu birlikte sağlamaz. Alkış da sağlar: açılışta alkış da bir sonrakini açar.
+ */
+export class SnapDetector {
+  k: number;
+  private hfOrt = 1e-7;
+  private aday: { t: number; tepe: number } | null = null;
+  private son = -1e9;
+  private onSnap: (t: number) => void;
+  private onAday?: (bilgi: string) => void;
+  constructor(onSnap: (t: number) => void, o: { k?: number; onAday?: (bilgi: string) => void } = {}) {
+    this.onSnap = onSnap;
+    this.k = o.k ?? 6;
+    this.onAday = o.onAday;
+  }
+
+  process(f: ClapFrame) {
+    const { freqDb, sampleRate: sr, time: now } = f;
+    const binHz = sr / 2 / freqDb.length;
+    let hf = 0;
+    for (let b = Math.ceil(2000 / binHz); b < freqDb.length && b * binHz <= 9000; b++) hf += Math.pow(10, freqDb[b] / 10);
+    if (this.aday) {
+      const a = this.aday, dt = now - a.t;
+      if (dt < 45) { a.tepe = Math.max(a.tepe, hf); return; }
+      if (dt >= 90) {
+        const sondu = hf < a.tepe * 0.3;
+        this.onAday?.(`${sondu ? 'şıklatma' : 'sönmedi'} · tepe ${(10 * Math.log10(a.tepe / this.hfOrt)).toFixed(1)} dB`);
+        if (sondu) { this.son = a.t; this.onSnap(a.t); }
+        this.aday = null;
+      }
+      return;
+    }
+    if (now - this.son > 300 && hf > this.hfOrt * this.k && hf > 1e-6) { this.aday = { t: now, tepe: hf }; return; }
+    // Ortalama (≈ 0,5 sn zaman sabiti; olay sırasında güncellenmez)
+    if (hf < this.hfOrt * 3) this.hfOrt += (Math.max(hf, 1e-9) - this.hfOrt) * 0.06;
+    else this.hfOrt += (hf - this.hfOrt) * 0.01;
+  }
+}
+
+/** Dinleyiciye ek kare tüketicisi (ör. atölye açılışında şıklatma algılayıcısı); yoksa null */
+export const ekKare: { f: ((fr: ClapFrame) => void) | null } = { f: null };
+
 // ---------------------------------------------------------------- Tarayıcı bağlantısı
 
 export interface ClapListener {
@@ -228,7 +274,9 @@ export async function startClapListener(
       if (wasPaused) { detector.relax(); wasPaused = false; }
       an.getFloatTimeDomainData(td);
       an.getFloatFrequencyData(fd);
-      detector.process({ time: performance.now(), td, freqDb: fd, sampleRate: ctx.sampleRate });
+      const kare = { time: performance.now(), td, freqDb: fd, sampleRate: ctx.sampleRate };
+      detector.process(kare);
+      ekKare.f?.(kare);
     }
     raf = requestAnimationFrame(tick);
   };

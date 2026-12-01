@@ -4,6 +4,7 @@ import { getMarkets, getWeather } from './dashboard.js';
 import { wikiLookup } from './wiki.js';
 import { addMemory, removeMemory } from './profile.js';
 import { checkVideo, findHighlights, latestFromChannel, searchVideos, videoIdFrom } from './youtube.js';
+import { spotifyAra, spotifyKurulu, type SpotifyTur } from './spotify.js';
 import { lookAtCamera } from './camera.js';
 import { control, homeMode, homeState, type DeviceId } from './home.js';
 import { addBook, addBookNote, fillInBackground, findBook, setBookStatus } from './library.js';
@@ -310,6 +311,21 @@ export const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'muzik_ara',
+      description: 'Şarkı, albüm, çalma listesi ya da sanatçı arar ve Jarvis\'in köşedeki müzik oynatıcısında çalar (Spotify kuruluysa Spotify\'dan, değilse YouTube\'dan şarkının resmî sesi/klibi). "… şarkısını aç/çal", "Spotify\'dan … aç", "biraz … müziği aç" gibi isteklerde kullanılır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          sorgu: { type: 'string', description: 'Arama sorgusu: sanatçı ve şarkı adı, ör. "Tarkan Kuzu Kuzu"' },
+          tur: { type: 'string', enum: ['track', 'album', 'playlist', 'artist'], description: 'Varsayılan track (şarkı). Albüm, çalma listesi ("… listesi", "odaklanma müziği") ya da sanatçı istenirse ona göre.' },
+        },
+        required: ['sorgu'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'youtube_ac',
       description: 'Kullanıcının verdiği YouTube linkini (ya da video kimliğini) doğrular; Jarvis içinde oynatılabiliyorsa bilgisini döndürür.',
       parameters: {
@@ -378,6 +394,23 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     if ('hata' in r) return JSON.stringify(r);
     progress(`${r.length} video bulundu`);
     return JSON.stringify(r.length ? { videolar: r } : { sonuc: 'Sonuç yok.' });
+  }
+  if (name === 'muzik_ara') {
+    const sorgu = String(args.sorgu ?? '');
+    const tur = (['track', 'album', 'playlist', 'artist'].includes(args.tur) ? args.tur : 'track') as SpotifyTur;
+    if (spotifyKurulu()) {
+      progress(`spotify: ${sorgu}`);
+      const r = await spotifyAra(sorgu, tur).catch(e => ({ hata: String(e.message) }));
+      if (r && !('hata' in r)) { progress(`${r.length} sonuç`); return JSON.stringify(r.length ? { kaynak: 'spotify', sonuclar: r } : { sonuc: 'Sonuç yok.' }); }
+    }
+    // Spotify yok (Web API Premium ister): YouTube müzik kategorisinden şarkının resmî sesi/klibi
+    const q = tur === 'playlist' ? `${sorgu} playlist` : tur === 'album' ? `${sorgu} full album` : sorgu;
+    progress(`müzik (YouTube): ${q}`);
+    const r = await searchVideos(q, { muzik: true }).catch(e => ({ hata: String(e.message) }));
+    if (r === null) return JSON.stringify({ hata: 'Müzik araması kurulmadı (Spotify ve YOUTUBE_API_KEY yok). Kullanıcıya bunu söyle.' });
+    if ('hata' in r) return JSON.stringify(r);
+    progress(`${r.length} sonuç`);
+    return JSON.stringify(r.length ? { kaynak: 'youtube', sonuclar: r.map(v => ({ ...v, tur })) } : { sonuc: 'Sonuç yok.' });
   }
   if (name === 'kanal_son_video') {
     const kanal = String(args.kanal ?? '');

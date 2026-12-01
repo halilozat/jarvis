@@ -1,0 +1,52 @@
+/* Atölye açılışı: .app.atolye.a-0 … a-4. Aşama 0 karanlık (yalnız zemin ve nabız atan nokta); her şıklatmada bir
+   modül grubu "güç alarak" yanar (titreme + tarama + parlama). Sınıf kalkınca her şey normal görünümüne döner. */
+
+/* Gizli gruplar (Mark II + Mark I) */
+.app.atolye .mk2 :is(.m2-stagewrap, .m2-top, .m2-left, .m2-right, .m2-holo, .m2-log, .m2-dock, .m2-visual, .m2-caption),
+.app.atolye :is(.stage, .topbar, .strip, .dash-col, .ticker, .dock, .cta, .photo-credit, .scene-dots) { visibility: hidden; }
+
+/* 1: reaktör */
+.app.atolye:is(.a-1, .a-2, .a-3, .a-4) .mk2 .m2-stagewrap,
+.app.atolye:is(.a-1, .a-2, .a-3, .a-4) .stage { visibility: visible; animation: atolye-yan 1.1s backwards; }
+/* 2: üst şerit + sol sütun */
+.app.atolye:is(.a-2, .a-3, .a-4) .mk2 :is(.m2-top, .m2-left),
+.app.atolye:is(.a-2, .a-3, .a-4) :is(.topbar, .strip, .dash-col.left) { visibility: visible; animation: atolye-yan 1s backwards; }
+/* 3: sağ sütun */
+.app.atolye:is(.a-3, .a-4) .mk2 .m2-right,
+.app.atolye:is(.a-3, .a-4) :is(.dash-col.right, .ticker) { visibility: visible; animation: atolye-yan 1s backwards; }
+/* 4: küre, günlük, alt çubuk */
+.app.atolye.a-4 .mk2 :is(.m2-holo, .m2-log, .m2-dock, .m2-visual, .m2-caption),
+.app.atolye.a-4 :is(.dock, .cta, .photo-credit, .scene-dots) { visibility: visible; animation: atolye-yan 1s backwards; }
+/* Gruplar içinde hafif sıralı yanma */
+.app.atolye.a-2 .mk2 .m2-left, .app.atolye.a-2 .dash-col.left { animation-delay: 0.08s; }
+.app.atolye.a-4 .mk2 .m2-dock, .app.atolye.a-4 .dock { animation-delay: 0.12s; }
+
+/* Zemin: karanlıkta loş, ilk şıklatmada açılır */
+.app.atolye .mk2 .m2-bg, .app.atolye .backdrop { transition: opacity 1.2s ease; }
+.app.atolye.a-0 .mk2 .m2-bg, .app.atolye.a-0 .backdrop { opacity: 0.22; }
+
+@keyframes atolye-yan {
+  0% { opacity: 0; filter: brightness(3) saturate(0.3); clip-path: inset(0 0 100% 0); }
+  6% { opacity: 0.85; }
+  10% { opacity: 0.12; }
+  16% { opacity: 0.9; }
+  22% { opacity: 0.3; }
+  34% { opacity: 1; clip-path: inset(0 0 0 0); filter: brightness(2.2) drop-shadow(0 0 16px rgba(61, 180, 255, 0.9)); }
+  100% { opacity: 1; filter: brightness(1); clip-path: inset(0 0 0 0); }
+}
+
+/* Aşama 0: merkezde nabız atan nokta (reaktörün yeri) */
+.atolye-nokta { position: fixed; left: 50%; top: 46%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; z-index: 40; pointer-events: none;
+  background: #bfeaff; box-shadow: 0 0 18px 6px rgba(61, 180, 255, 0.75), 0 0 60px 20px rgba(61, 180, 255, 0.25); animation: atolye-nabiz 1.07s ease-in-out infinite; }
+@keyframes atolye-nabiz { 0%, 100% { transform: scale(0.8); opacity: 0.55; } 50% { transform: scale(1.25); opacity: 1; } }
+
+/* Her şıklatmada: mavi parlama + yukarıdan aşağı tarama çizgisi */
+.atolye-flas { position: fixed; inset: 0; z-index: 45; pointer-events: none; background: radial-gradient(circle at 50% 46%, rgba(130, 215, 255, 0.32), rgba(61, 180, 255, 0.06) 45%, transparent 70%); animation: atolye-flas 0.75s ease-out forwards; }
+.atolye-flas::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; top: 0; background: linear-gradient(90deg, transparent, rgba(160, 225, 255, 0.95), transparent); box-shadow: 0 0 18px 4px rgba(61, 180, 255, 0.6); animation: atolye-tara 0.75s cubic-bezier(0.3, 0.6, 0.3, 1) forwards; }
+@keyframes atolye-flas { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes atolye-tara { 0% { top: 0; opacity: 1; } 100% { top: 100%; opacity: 0.2; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .app.atolye * { animation-duration: 0.01s !important; }
+  .atolye-nokta, .atolye-flas, .atolye-flas::after { animation: none; }
+}

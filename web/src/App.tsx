@@ -15,6 +15,7 @@ import { SleepLayer, WakeChecks, WakeSettings, calibBus } from './components/Wak
 import { ProfileSettings } from './components/Profile';
 import { addNote, getLibrary, kitapBul, patchBook, type Kitap } from './lib/library';
 import { VideoPanel, type VideoInfo } from './components/VideoPanel';
+import { MuzikPanel, type MuzikInfo, type MuzikKontrol } from './components/MuzikPanel';
 import { CameraPanel } from './camera/CameraPanel';
 import { HomePanel, HomeToast, getHome, homeAct, type HomeState } from './components/HomePanel';
 import type { Kontrol } from './hands/controller';
@@ -33,7 +34,9 @@ import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
 import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
-import { startClapListener, type ClapListener } from './lib/clap';
+import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
+import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
+import './atolye/atolye.css';
 import { shrinkImage } from './lib/image';
 import { recorderSupported, startRecording } from './lib/recorder';
 import { Markdown } from './lib/markdown';
@@ -277,6 +280,13 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('done');
   const [introAt, setIntroAt] = useState<number | null>(null);
   const [panelKey, setPanelKey] = useState(0);
+  /** Spotify oynatıcı (Jarvis içinde) */
+  const [muzik, setMuzik] = useState<MuzikInfo | null>(null);
+  const muzikRef = useRef<MuzikKontrol | null>(null);
+  /** Atölye açılışı: null kapalı; 0 karanlık + müzik, 1..4 yanan modül grupları */
+  const [atolye, setAtolye] = useState<number | null>(null);
+  const atolyeSnapRef = useRef<((t: number) => void) | null>(null);
+  const atolyeIptalRef = useRef<(() => void) | null>(null);
   const [entering, setEntering] = useState(false);
   const [checks, setChecks] = useState<{ health: Health | null; failed: boolean } | null>(null);
   const [glow, setGlow] = useState(false);
@@ -305,6 +315,19 @@ export default function App() {
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(null), 3200); };
 
   const syncReply = (l: Live) => setReply({ ...l.base, sahneler: l.scenes.slice() });
+
+  // ---- Video çekimi için sahne önizleme (yalnız ?sahne-onizle ile): modele ve sese gitmeden bir cevabı ekranda oynatır.
+  // window.__sahneOnizle({ ses, gorsel }, ms): altyazı + görsel + konuşan çekirdek; ses ayrıca kurguda eklenir.
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('sahne-onizle')) return;
+    (window as any).__sahneOnizle = (sc: Sahne, ms = 3500) => {
+      setReply({ id: 'onizle-' + Date.now(), sahneler: [sc], detay: '', model: null, tool_log: [], device, created_at: new Date().toISOString() });
+      setSceneIdx(0);
+      setCore('speaking');
+      voice.mimic(ms);
+      window.setTimeout(() => { setCore('idle'); setSceneIdx(1); }, ms);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Sahne oynatıcı: sahneler geldikçe çalar; sahne süresini sesin kendisi belirler ----
   const runPlayer = useCallback(async (l: Live) => {
@@ -351,6 +374,13 @@ export default function App() {
         setVideo({ id: sc.gorsel.youtube_id, title: sc.gorsel.baslik, channel: sc.gorsel.kanal, external: !!sc.gorsel.harici, vertical: !!sc.gorsel.dikey });
         break;
       }
+      // Müzik sahnesi: cümleden sonra Spotify oynatıcısı açılır
+      if (sc.gorsel.tip === 'muzik') {
+        const g = sc.gorsel;
+        const id = g.kaynak === 'youtube' ? g.youtube_id : g.spotify_id;
+        if (id) { setVideo(null); setMuzik({ kaynak: g.kaynak, id, tur: g.tur, title: g.baslik, artist: g.sanatci }); }
+        break;
+      }
       await new Promise(r => setTimeout(r, 80));
     }
     if (playToken.current === my) {
@@ -386,6 +416,7 @@ export default function App() {
 
   const stopPlayback = () => { playToken.current++; voice.stop(); setPreCaption(''); setCore('idle'); };
   const closeVideo = useCallback(() => setVideo(null), []);
+  const closeMuzik = useCallback(() => setMuzik(null), []);
 
   // =================================================================== İki alkışla uyanma
   const clearSeq = () => { seqTimers.current.forEach(c => c()); seqTimers.current = []; };
@@ -404,8 +435,10 @@ export default function App() {
     commandRef.current?.cancel();
     cancelWakeRef.current?.();
     clearSeq();
+    atolyeIptalRef.current?.();
     pendingGreet.current = null;
     setVideo(null);
+    setMuzik(null);
     setDrawer(null);
     setCalibrating(false);
     setChecks(null);
@@ -470,6 +503,12 @@ export default function App() {
       metric('uyanış başladı', late, `${DEVICE_LABEL[device]} · sapma (+geç/−erken) · ofset ${c.offset} ms · rtt ${c.rtt} ms · ${e.via}`);
       const t0 = performance.now() - Math.max(0, late); // geç başladıysak sekans zamanında yetişsin
       const at = (ms: number, fn: () => void) => seqTimers.current.push(preciseTimeout(fn, Math.max(0, ms - (performance.now() - t0))));
+      // Atölye açılışı: yalnız karşılayan cihazda (müzik ve karşılama orada çalar); diğer cihazlar klasik açılır
+      if (asleep && isGreeter && wakeRef.current?.stil === 'atolye') {
+        audioOk.then(ok => { if (!ok) setSoundHint(true); });
+        atolyeBaslat(e);
+        return;
+      }
       audioOk.then(ok => {
         if (!isGreeter) return;
         if (ok) voice.chime();
@@ -509,6 +548,79 @@ export default function App() {
       });
     });
     cancelWakeRef.current = cancel;
+  };
+
+  /**
+   * Atölye açılışı: ekran karanlık, özgün müzik başlar; her şıklatmada (alkış algılayıcısının tek vuruşu) bir modül
+   * grubu yanar. Şıklatma duyulmazsa OTO_MS (2 sn) sonra kendisi geçer; Boşluk/Enter/→ ya da ekrana dokunmak da geçirir.
+   * Son grup yanınca final vuruşu ve karşılama.
+   */
+  const atolyeBaslat = (e: WakeEvent) => {
+    const OTO_MS = 2000, ARA_MS = 450;
+    stopPlayback();
+    setChecks(null);
+    setIntroAt(null);
+    setPhase('panels');
+    setWstate('waking');
+    setAtolye(0);
+    const ctx = voice.context;
+    const muzik = ctx && ctx.state === 'running' ? new AtolyeMuzik(ctx) : null;
+    muzik?.basla();
+    const t0 = performance.now();
+    let asama = 0, son = performance.now(), bitti = false;
+    let oto = 0;
+    // Müzik çalarken ortam seviyesi yükselir: şıklatma eşiğin altında kalmasın diye atölye boyunca hassasiyeti artır
+    const algi = clapRef.current?.detector;
+    const eskiHas = algi?.sens;
+    if (algi) algi.sens = Math.min(algi.sens, 5);
+    // Şıklatma: tiz bantta ani, kısa patlama (müzik çalarken de duyulur). Adaylar sunucu günlüğüne yazılır (ayar için).
+    const siklatma = new SnapDetector(() => atolyeSnapRef.current?.(performance.now()), { onAday: b => { console.info(`[atölye] ${b}`); metric('atölye şıklatma adayı', 0, b); } });
+    ekKare.f = fr => siklatma.process(fr);
+    const temizle = () => {
+      ekKare.f = null;
+      if (algi && eskiHas != null) algi.sens = eskiHas;
+      clearTimeout(oto);
+      atolyeSnapRef.current = null;
+      atolyeIptalRef.current = null;
+      window.removeEventListener('keydown', tus, true);
+      window.removeEventListener('pointerdown', dokun, true);
+    };
+    const ilerle = (neden: string) => {
+      if (bitti) return;
+      const simdi = performance.now();
+      if (simdi - son < ARA_MS) return; // aynı şıklatmanın yankısı / çift algı
+      son = simdi;
+      asama++;
+      console.info(`[atölye] aşama ${asama} · ${neden} · ${Math.round(simdi - t0)} ms`);
+      setAtolye(asama);
+      clearTimeout(oto);
+      if (asama < ATOLYE_ASAMA) {
+        muzik?.asamaGec(asama);
+        oto = window.setTimeout(() => ilerle('otomatik'), OTO_MS);
+        return;
+      }
+      // Son grup: final vuruşu, ardından karşılama
+      bitti = true;
+      temizle();
+      muzik?.final();
+      seqTimers.current.push(preciseTimeout(() => {
+        setAtolye(null);
+        setPhase('done');
+        setWstate('awake');
+        lastActive.current = Date.now();
+        // Jarvis konuşmaya başlar başlamaz müzik kesilir (karşılama net duyulsun)
+        muzik?.dur();
+        greet(e, true);
+      }, 900));
+    };
+    const tus = (ev: KeyboardEvent) => { if (ev.key === ' ' || ev.key === 'Enter' || ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); ilerle('tuş'); } };
+    const dokun = () => ilerle('dokunma');
+    window.addEventListener('keydown', tus, true);
+    window.addEventListener('pointerdown', dokun, true);
+    atolyeSnapRef.current = () => ilerle('şıklatma');
+    atolyeIptalRef.current = () => { bitti = true; temizle(); muzik?.dur(); setAtolye(null); };
+    // İlk şıklatma için de süre: duyulmazsa reaktör kendisi yanar
+    oto = window.setTimeout(() => ilerle('otomatik'), OTO_MS);
   };
 
   /** Dinleyici cihaz: çift alkış duyuldu. */
@@ -768,6 +880,12 @@ export default function App() {
     if (!t && !image) return;
     if (!image && EL_CLOSE.test(t)) { setInput(''); setInterim(''); setCore('idle'); closeHands(); return; }
     if (!image && EL_OPEN.test(t)) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); setHands(h => h ?? 'kamera'); return; }
+    // Müzik (Spotify oynatıcısı açıkken, modele gitmeden): "müziği kapat/durdur", "müziğe devam"
+    if (!image && muzikRef.current) {
+      const m = t.toLocaleLowerCase('tr');
+      if (/(müzi[ğk]i|şarkıyı|spotify'?ı)\s*(kapat|durdur|kes|sustur)/.test(m)) { setInput(''); setInterim(''); setCore('idle'); setMuzik(null); return; }
+      if (/(müziğe|şarkıya)\s*devam|devam ettir/.test(m)) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); muzikRef.current.devam(); return; }
+    }
     // Kitap sohbeti: "Tutunamayanlar hakkında sohbet edelim", "okuduğum kitap hakkında konuşalım", "sohbeti bitir"
     const sk = !image ? matchBookChat(t) : null;
     let sohbetIlk = false;
@@ -876,6 +994,7 @@ export default function App() {
     voice.unlock(); // kullanıcı hareketi içinde sesi aç
     stopPlayback();
     setVideo(null); // yeni soru: açık video kapanır
+    muzikRef.current?.durdur(); // Jarvis konuşurken müzik durur (oynatıcıdan devam ettirilebilir)
     setInput('');
     setInterim('');
     setTelemetry([]);
@@ -983,6 +1102,7 @@ export default function App() {
     }
     stopPlayback();
     setVideo(null); // mikrofon videonun sesini duymasın
+    muzikRef.current?.durdur(); // mikrofon müziği duymasın
     // Beyin ses tanıma sunmuyorsa (Claude, OpenRouter, demo) kayıt sunucuya gitmez: tarayıcının ses tanıması
     if (!recorderSupported() || !serverStt) return startWebSpeech();
     setInterim('');
@@ -1192,7 +1312,7 @@ export default function App() {
   }, [wake, voiceSel, device]);
 
   // ---- Alkış dinleyicisi: yalnızca dinleyici cihazda, uykudayken (ya da kalibrasyonda) ----
-  const listening = !!wake && device === wake.listener && (calibrating || (wake.enabled && wake.mode !== 'voice' && (wstate === 'sleep' || wstate === 'attention')));
+  const listening = !!wake && device === wake.listener && (calibrating || atolye != null || (wake.enabled && wake.mode !== 'voice' && (wstate === 'sleep' || wstate === 'attention')));
   useEffect(() => {
     if (!listening) { setMicError(null); return; }
     const ctx = voice.context;
@@ -1208,7 +1328,7 @@ export default function App() {
     const cfg = wakeRef.current!;
     startClapListener(ctx, { sens: cfg.sens, rhythm: cfg.rhythmOn ? cfg.rhythm : null }, {
       onFrame: f => calibBus.sink?.onFrame?.(f),
-      onClap: t => calibBus.sink?.onClap?.(t),
+      onClap: t => { calibBus.sink?.onClap?.(t); atolyeSnapRef.current?.(t); },
       onReject: r => calibBus.sink?.onReject?.(r),
       onPattern: t => {
         calibBus.sink?.onPattern?.(t);
@@ -1271,7 +1391,7 @@ export default function App() {
   // Görselsiz yorum sahnesinde bir önceki görsel ekranda kalır; çekirdek her sahnede büyüyüp küçülmez.
   const visualIdx = useMemo(() => {
     if (!reply || sceneIdx < 0 || sceneIdx >= reply.sahneler.length) return -1;
-    for (let i = sceneIdx; i >= 0; i--) if (reply.sahneler[i].gorsel.tip !== 'yok' && reply.sahneler[i].gorsel.tip !== 'video') return i;
+    for (let i = sceneIdx; i >= 0; i--) if (reply.sahneler[i].gorsel.tip !== 'yok' && reply.sahneler[i].gorsel.tip !== 'video' && reply.sahneler[i].gorsel.tip !== 'muzik') return i;
     return -1;
   }, [reply, sceneIdx]);
   const visualScene = visualIdx >= 0 ? reply!.sahneler[visualIdx] : null;
@@ -1296,7 +1416,7 @@ export default function App() {
   const demo = !!dash?.demo;
 
   return (
-    <div className={`app dev-${device} state-${core} w-${wstate}${uiHidden ? ' hide-ui' : ''}${entering ? ' ui-enter' : ''}${glow ? ' wake-glow' : ''}${bekciAlarm ? ' bekci-alarm' : ''}`}>
+    <div className={`app dev-${device} state-${core} w-${wstate}${uiHidden ? ' hide-ui' : ''}${entering ? ' ui-enter' : ''}${glow ? ' wake-glow' : ''}${bekciAlarm ? ' bekci-alarm' : ''}${atolye != null ? ` atolye a-${atolye}` : ''}`}>
       {/* El Kontrolü tam ekranken arkadaki arayüz hiç çizilmez: Mark 2'nin küresi ve halkaları görünmese de her karede
           çiziliyordu; bir MacBook'ta El Kontrolü 48 FPS'te kalıyordu (gizleyince 64). Kapanınca geri gelir. */}
       {hands ? null : ui === 'mark2' ? (
@@ -1372,7 +1492,7 @@ export default function App() {
 
           {/* Orta: çekirdek; konuşurken yanında büyük sahne görseli */}
           {/* Görselli düzen: cevapta en az bir görsel varsa (akış listesinden bağımsız; yeni görsel tipleri de sayılır) */}
-          <div className={'focus' + (speakingReply && reply!.sahneler.some(s => s.gorsel.tip !== 'yok' && s.gorsel.tip !== 'video') ? ' has-visual' : '')}>
+          <div className={'focus' + (speakingReply && reply!.sahneler.some(s => s.gorsel.tip !== 'yok' && s.gorsel.tip !== 'video' && s.gorsel.tip !== 'muzik') ? ' has-visual' : '')}>
             <div className="core-wrap">
               {/* Uyurken çekirdek çizilmez (pil); uyanışta halkalar sırayla çizilerek gelir */}
               {(wstate === 'awake' || wstate === 'waking') && <Core state={core} level={coreLevel} introAt={introAt} />}
@@ -1689,9 +1809,12 @@ export default function App() {
       )}
 
       <AnimatePresence>{video && <VideoPanel key={video.id} video={video} onClose={closeVideo} />}</AnimatePresence>
+      <AnimatePresence>{muzik && <MuzikPanel key={muzik.kaynak + muzik.tur + muzik.id} ref={muzikRef} muzik={muzik} onClose={closeMuzik} />}</AnimatePresence>
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
       <Handoff info={handoff} />
+      {atolye === 0 && <div className="atolye-nokta" />}
+      {atolye != null && atolye > 0 && <div key={'af' + atolye} className="atolye-flas" />}
 
       {showSleep && (
         <SleepLayer

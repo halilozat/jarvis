@@ -25,7 +25,8 @@ export type Gorsel =
   | { tip: 'adimlar'; baslik: string; adimlar: string[] }
   | { tip: 'alinti'; metin: string; kaynak: string }
   | { tip: 'kisi_yer'; baslik: string; ozet: string }
-  | { tip: 'video'; youtube_id: string; baslik: string; kanal: string; harici?: boolean; dikey?: boolean };
+  | { tip: 'video'; youtube_id: string; baslik: string; kanal: string; harici?: boolean; dikey?: boolean }
+  | { tip: 'muzik'; kaynak: 'spotify' | 'youtube'; spotify_id?: string; youtube_id?: string; tur: 'track' | 'album' | 'playlist' | 'artist'; baslik: string; sanatci: string };
 
 /** wiki: sahnenin dayandığı wiki_lookup sonucunun başlığı (fotoğraf oradan gelir; model URL yazmaz). */
 export type GorselWithPhoto = Gorsel & { haber_id?: string; foto_arama?: string; wiki?: string; foto?: Photo | null };

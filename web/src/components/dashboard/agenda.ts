@@ -16,6 +16,7 @@ function visualTitle(g: Gorsel): string | null {
     case 'alinti': return g.kaynak || g.metin;
     case 'kisi_yer': return g.baslik;
     case 'video': return `▶ ${g.baslik}`;
+    case 'muzik': return `♪ ${g.baslik}`;
     default: return null;
   }
 }

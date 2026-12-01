@@ -4,6 +4,8 @@ import { SOURCE_COUNT, newsCacheStats, newsSnapshot } from './news.js';
 import type { Device } from './types.js';
 
 export type WakeMode = 'clap+voice' | 'clap' | 'voice';
+/** Uyanış görünümü: klasik (halkalar + paneller) ya da atölye (müzik, her şıklatmada bir modül grubu yanar) */
+export type WakeStyle = 'klasik' | 'atolye';
 export type GreetingPeriod = 'sabah' | 'gun' | 'aksam';
 
 export interface WakeConfig {
@@ -25,6 +27,7 @@ export interface WakeConfig {
   sabahOzeti: boolean;
   /** İşlem olmazsa kaç dakikada uykuya geçsin (0 = kapalı) */
   idleMinutes: number;
+  stil: WakeStyle;
 }
 
 export const DEFAULT_WAKE: WakeConfig = {
@@ -39,6 +42,7 @@ export const DEFAULT_WAKE: WakeConfig = {
   briefOnWake: false,
   sabahOzeti: false,
   idleMinutes: 5,
+  stil: 'klasik',
 };
 
 const DEVICES: Device[] = ['masaustu', 'tablet', 'telefon'];
@@ -68,6 +72,7 @@ export function mergeWake(prev: WakeConfig, p: any): WakeConfig {
     briefOnWake: typeof p.briefOnWake === 'boolean' ? p.briefOnWake : prev.briefOnWake,
     sabahOzeti: typeof p.sabahOzeti === 'boolean' ? p.sabahOzeti : prev.sabahOzeti ?? false,
     idleMinutes: 'idleMinutes' in p ? Math.round(clamp(p.idleMinutes, 0, 120, prev.idleMinutes)) : prev.idleMinutes,
+    stil: p.stil === 'atolye' || p.stil === 'klasik' ? p.stil : prev.stil ?? 'klasik',
   };
 }
 

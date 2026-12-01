@@ -17,6 +17,7 @@ export type Gorsel = (
   | { tip: 'alinti'; metin: string; kaynak: string }
   | { tip: 'kisi_yer'; baslik: string; ozet: string }
   | { tip: 'video'; youtube_id: string; baslik: string; kanal: string; harici?: boolean; dikey?: boolean }
+  | { tip: 'muzik'; kaynak: 'spotify' | 'youtube'; spotify_id?: string; youtube_id?: string; tur: 'track' | 'album' | 'playlist' | 'artist'; baslik: string; sanatci: string }
 ) & { haber_id?: string; foto_arama?: string; wiki?: string; foto?: Photo | null };
 
 /** Seslendiren. model 'browser' = tarayıcının kendi sesi (çevrimdışı yedek). */
@@ -103,6 +104,8 @@ export interface WakeConfig {
   briefOnWake: boolean;
   sabahOzeti?: boolean;
   idleMinutes: number;
+  /** Uyanış görünümü: klasik ya da atölye (müzik + şıklatma) */
+  stil?: 'klasik' | 'atolye';
 }
 export interface Health {
   routellm: { ok: boolean; ms: number | null };

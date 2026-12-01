@@ -711,6 +711,7 @@ Eski bir iPhone Jarvis'in gözü olur. Görüntüsü bilgisayarda ve tablette ca
 - **"Son videomu aç":** Kendi kanalınızın son Shorts videosunu dikey çerçevede açar. Uzun video için "son uzun videoyu aç" deyin. Kanal `YOUTUBE_OWN_CHANNEL` ile tanımlanır; favori kanallar `YOUTUBE_FAVORITES` ile eklenir ("S Sport'un son videosu" da çalışır).
 - **"Şunu aç: <YouTube linki>":** Verilen videoyu doğrulayıp açar.
 - **"… ile ilgili bir video aç":** Genel arama için ücretsiz bir YouTube Data API anahtarı gerekir (`YOUTUBE_API_KEY`). Anahtar varsa maç özetleri de kanalın tüm geçmişinde aranır. Anahtar yoksa yalnızca son 15 video taranır.
+- **"… şarkısını aç" (müzik):** *"Tarkan'dan Kuzu Kuzu'yu aç"*, *"biraz lo-fi çalışma müziği aç"*. Şarkı sağ altta küçük bir müzik oynatıcısında çalar, arayüz açık kalır. Spotify anahtarları (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`, Spotify'ın Web API'si Premium hesap ister) varsa Spotify'dan, yoksa YouTube'un müzik kategorisinden resmî kayıt açılır. *"Müziği kapat"* / *"müziğe devam"* modele gitmeden çalışır; konuşmaya başlayınca müzik durur.
 - Video bitince panel kendiliğinden kapanır; ✕ ya da Esc ile de kapanır. Yeni soru sorunca ya da mikrofona basınca kapanır.
 - Jarvis yalnızca araçların gerçekten bulduğu videoyu açabilir; video kimliği uyduramaz.
 - Reels uyarısı: maç görüntüleri telif korumalıdır, videoda kısa tutun.
@@ -751,6 +752,7 @@ Jarvis 5 dakika boşta kalınca (*Ayarlar → Uyanış → Boşta kalınca uyku*
 Komut gelmezse sessizce uykuya döner. Tek alkış, konuşma, müzik, kapı sesi ve Jarvis'in kendi sesi tetiklemez.
 
 - **Modlar:** alkış + "uyan Jarvis" (varsayılan) · yalnızca alkış · yalnızca "uyan Jarvis".
+- **Uyanış stili: Atölye** (Ayarlar → Uyanış → Uyanış stili): ekran karanlık kalır, özgün bir açılış müziği başlar ve her parmak şıklatmasında (ya da alkışta) bir modül grubu yanar: reaktör, sol sütun, sağ sütun, küre ve alt çubuk. Şıklatma duyulmazsa her aşama 2 sn'de kendisi geçer; `Boşluk` ya da ekrana dokunmak da bir sonrakini açar. Jarvis karşılamaya başlarken müzik kesilir. Şıklatma, müzik çalarken de duyulsun diye ayrı bir algılayıcıyla (2–9 kHz'de ani, kısa patlama) aranır; müzik açılış boyunca 2 kHz'in altında tutulur.
 - **Kalibrasyon** (*Ayarlar → Uyanış*, dinleyici cihazda): canlı seviye çubuğu, eşik kaydırıcısı, test noktası. Bir kez alkışlayınca nokta yanmalı, konuşunca yanmamalı. Odanız gürültülüyse eşiği yükseltin.
 - **Gizli ritim:** "Ritmini kaydet" ile kendi alkış ritminizi 3 kez çalın. Açıkken çift alkış yerine bu ritim aranır (her aralıkta ±%20 tolerans).
 - **Çekim kısayolları:** **W** = test uyanışı (alkışsız), **S** = tüm cihazları uykuya al. Uyku ekranına çift dokunmak da uyandırır.

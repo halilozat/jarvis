@@ -808,3 +808,13 @@ button.demo:hover { background: rgba(255, 181, 71, 0.12); }
 .beyin-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .beyin-row .lib-btn { flex: none; }
 @media (max-width: 560px) { .bk-model { grid-template-columns: 1fr; gap: 4px; } .bk-box { padding: 16px; } }
+
+/* Spotify oynatıcısı: ekranı kapatmayan, sağ altta yüzen panel */
+.video-panel.muzik-panel { inset: auto 24px 110px auto; width: min(440px, calc(100vw - 32px)); padding: 0; display: block; background: none; backdrop-filter: none; z-index: 9; }
+.vp-frame.muzik { width: 100%; }
+.muzik-oynatici { min-height: 152px; background: #000; }
+.muzik-oynatici.uzun { min-height: 352px; }
+.muzik-oynatici iframe { display: block; border: 0; border-radius: 0; }
+.muzik-oynatici.yt { position: relative; aspect-ratio: 16 / 9; min-height: 0; }
+.muzik-oynatici.yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 640px) { .video-panel.muzik-panel { inset: auto 8px 120px 8px; width: auto; } }

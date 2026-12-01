@@ -174,9 +174,10 @@ export async function latestFromChannel(kanal: string, tur?: VideoTur): Promise<
 }
 
 /** Genel video araması: resmi YouTube Data API (gömülebilir videolar, Türkiye). Anahtar yoksa null. */
-export async function searchVideos(q: string): Promise<YtVideo[] | null> {
+export async function searchVideos(q: string, o: { muzik?: boolean } = {}): Promise<YtVideo[] | null> {
   if (!YT_KEY) return null;
   const p = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '5', regionCode: 'TR', relevanceLanguage: 'tr', safeSearch: 'moderate', q, key: YT_KEY });
+  if (o.muzik) p.set('videoCategoryId', '10'); // Müzik kategorisi
   const r = await fetch(`https://www.googleapis.com/youtube/v3/search?${p}`, { signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`YouTube arama HTTP ${r.status}: ${(await r.text()).slice(0, 120)}`);
   const j: any = await r.json();
