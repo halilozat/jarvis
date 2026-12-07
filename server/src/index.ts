@@ -32,6 +32,10 @@ import { initNewsCenter, newsCenterRouter } from './newsCenter.js';
 import { advisorRouter, initAdvisor, kitapSohbetiNotu } from './bookAdvisor.js';
 import { ELEVEN_MODEL, ELEVEN_MODEL_LABEL, elevenReady, elevenUsage, elevenVoices, isEleven } from './eleven.js';
 import type { Device, StoredMessage } from './types.js';
+import { GucDenetleyici, HizSiniri, OnayTakibi, type GucEylem, type GucOlay } from './guc.js';
+import { OlayTamponu } from './olaylar.js';
+import { ekranAnahtariGecerli, ekraniDogrula } from './ekranDogrula.js';
+import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gundem/akis.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -102,8 +106,10 @@ function warmGreetings(v: VoiceSel = currentVoice()) {
 /** role 'camera': Jarvis'in gözü olan cihaz (eski iPhone); ekran cihazı sayılmaz (presence, karşılama vb.) */
 interface Client { id: string; device: Device; role: 'screen' | 'camera'; res: Response }
 const clients = new Map<string, Client>();
+/** Olaylar kimlikli gönderilir; önemli olanlar (uyanış, uyku, güç) yeniden bağlanan istemciye tekrar gönderilir */
+const olayTamponu = new OlayTamponu();
 function broadcast(event: object) {
-  const data = `data: ${JSON.stringify(event)}\n\n`;
+  const data = olayTamponu.ekle(event as { type?: string });
   for (const c of clients.values()) c.res.write(data);
 }
 /** Yalnızca tek bir istemciye (WebRTC sinyali, kamera komutları) */
@@ -135,6 +141,8 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   if (!ACCESS_TOKEN) return next();
   const t = req.header('x-jarvis-token') || (req.query.token as string);
   if (t === ACCESS_TOKEN) return next();
+  // Jarvis Ekran (Mac uygulaması, ⌥⌘J): yalnızca ekran doğrulamayı tetikleyebilir, kendi anahtarıyla
+  if (req.path === '/ekran/dogrula' && ekranAnahtariGecerli(req.header('x-jarvis-ekran'))) return next();
   res.status(401).json({ error: 'yetkisiz' });
 });
 
@@ -145,7 +153,10 @@ app.get('/api/events', (req, res) => {
   const device = asDevice(req.query.device);
   const role = req.query.role === 'camera' ? 'camera' : 'screen';
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  res.write(': bağlandı\n\n');
+  res.write('retry: 2000\n: bağlandı\n\n');
+  // Kopup yeniden bağlanan istemci: son gördüğü kimlikten sonraki önemli olaylar (kaçırılan uyanış/uyku) tekrar gönderilir
+  const sonId = Number(req.header('last-event-id') || req.query.son || 0);
+  for (const veri of olayTamponu.sonrakiler(sonId)) res.write(veri);
   clients.set(id, { id, device, role, res });
   broadcast({ type: 'presence', online: presence() });
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
@@ -255,6 +266,7 @@ app.post('/api/settings', (req, res) => {
   if (req.body.wake) {
     const before = JSON.stringify(wakeCfg().greetings);
     state.wake = mergeWake(wakeCfg(), req.body.wake);
+    gucUykuAyari();
     if (JSON.stringify(state.wake.greetings) !== before) warmGreetings();
   }
   saveState();
@@ -343,7 +355,8 @@ app.post('/api/attention', (req, res) => {
 // Uyanış: tüm cihazlar açılış sekansını aynı anda (sunucu zamanı + 350 ms) başlatır.
 /** Sabah özeti günde bir kez: günün ilk, öğleden önceki uyanışında */
 let sabahGunu = '';
-app.post('/api/wake', (req, res) => {
+/** Uyanışı yayınlar (tüm cihazlar aynı anda); ek alanlar (uzaktan güç kimliği, hedef cihaz) olaya eklenir */
+function uyanisYayinla(via: string, heard?: string, ek: Record<string, unknown> = {}) {
   const cfg = wakeCfg();
   const gun = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
   const saat = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hour12: false }));
@@ -351,9 +364,126 @@ app.post('/api/wake', (req, res) => {
   if (sabah) sabahGunu = gun;
   const period = greetingPeriod();
   const at = Date.now() + 350;
-  console.log(`[uyanış] ${String(req.body?.via || 'test')} · sekans ${new Date(at).toISOString().slice(11, 23)} · karşılama (${period}) ${cfg.greeter} cihazından${req.body?.heard ? ` · duyulan: "${String(req.body.heard).slice(0, 60)}"` : ''}`);
-  broadcast({ type: 'wake', at, greeting: { period, text: cfg.greetings[period] }, greeter: cfg.greeter, brief: cfg.briefOnWake && !sabah, sabah, voice: currentVoice(), via: String(req.body?.via || 'test') });
+  console.log(`[uyanış] ${via} · sekans ${new Date(at).toISOString().slice(11, 23)} · karşılama (${period}) ${cfg.greeter} cihazından${heard ? ` · duyulan: "${heard.slice(0, 60)}"` : ''}`);
+  broadcast({ type: 'wake', at, greeting: { period, text: cfg.greetings[period] }, greeter: cfg.greeter, brief: cfg.briefOnWake && !sabah, sabah, voice: currentVoice(), via, ...ek });
+  return at;
+}
+app.post('/api/wake', (req, res) => {
+  const at = uyanisYayinla(String(req.body?.via || 'test'), req.body?.heard ? String(req.body.heard) : undefined);
   res.json({ ok: true, at });
+});
+
+// ---------- Uzaktan Güç: tabletten sesle masaüstünün ekranını kapat / aç (guc.ts) ----------
+const guc = new GucDenetleyici();
+let kapakKapali = false;
+const gucCfg = () => wakeCfg().uzaktanGuc;
+const gucOlay = (o: Omit<GucOlay, 'type'>) => broadcast({ type: 'guc-durum', ...o });
+const onayTakibi = new OnayTakibi(
+  o => broadcast(o),
+  () => kapakKapali ? "Mac'in kapağı kapalı"
+    : !presence().includes(gucCfg().hedef) ? 'Masaüstündeki Jarvis sayfası bağlı değil (sayfa kapalı ya da ağ kopuk)'
+    : 'Ekran uyandı ama Jarvis sayfası görünür değil (kilit ekranı ya da başka bir pencere önde olabilir)',
+);
+const gucSinir = new HizSiniri(10, 60_000);
+/** Sistem uykusu engeli yalnızca Uzaktan güç açıkken (kapalıyken Mac normal uyusun) */
+function gucUykuAyari() {
+  if (!guc.destekli) return;
+  if (gucCfg().acik) guc.uykuyuEngelle(); else guc.uykuEngeliKaldir();
+}
+if (!guc.destekli) console.log(`[guc] devre dışı: ${guc.nedenDevreDisi}`);
+gucUykuAyari();
+process.on('exit', () => guc.kapat());
+for (const sinyal of ['SIGINT', 'SIGTERM'] as const) process.once(sinyal, () => { guc.kapat(); process.exit(0); });
+
+app.post('/api/guc', async (req, res) => {
+  const eylem = req.body?.eylem as GucEylem;
+  const kaynak = asDevice(req.body?.kaynak);
+  if (eylem !== 'ac' && eylem !== 'kapat') return res.status(400).json({ error: "eylem 'ac' ya da 'kapat' olmalı" });
+  if (!gucSinir.izinVer()) return res.status(429).json({ error: 'Çok sık: dakikada en fazla 10 komut' });
+  if (!guc.destekli) return res.status(501).json({ error: guc.nedenDevreDisi });
+  if (!gucCfg().acik) return res.status(403).json({ error: 'Uzaktan güç kapalı (Ayarlar → Uyanış → Uzaktan güç)' });
+  const id = Math.random().toString(36).slice(2, 10);
+  const hedef = gucCfg().hedef;
+  const t0 = Date.now();
+  if (eylem === 'kapat') {
+    console.log(`[guc] kapat istendi (${kaynak})`);
+    gucOlay({ id, eylem, durum: 'kapatiliyor', kaynak });
+    // Önce hedef cihaz tam karanlık uyku ekranına geçer (son görüntü siyah kalsın), 1 sn sonra ekran kapanır
+    broadcast({ type: 'sleep', hedef, karanlik: true, via: 'uzaktan' });
+    res.json({ ok: true, id });
+    setTimeout(() => {
+      guc.ekraniKapat()
+        .then(ms => { console.log(`[guc] kapat · ekran karartıldı ${ms} ms`); gucOlay({ id, eylem, durum: 'kapatildi', sureMs: Date.now() - t0, kaynak }); })
+        .catch(e => { console.warn('[guc] kapat · hata:', (e as Error).message); gucOlay({ id, eylem, durum: 'hata', neden: (e as Error).message, kaynak }); });
+    }, 1000);
+    return;
+  }
+  console.log(`[guc] ac istendi (${kaynak})`);
+  try {
+    kapakKapali = await guc.kapakKapaliMi();
+    const r = await guc.ekraniAc();
+    console.log(`[guc] ac · ekran uyandırıldı ${r.uyandirmaMs} ms · ${guc.tarayici} öne getirildi ${r.oneGetirmeMs} ms`);
+  } catch (e) {
+    const neden = (e as Error).message;
+    console.warn('[guc] ac · hata:', neden);
+    gucOlay({ id, eylem, durum: 'hata', neden, kaynak });
+    return res.status(409).json({ error: neden, id });
+  }
+  gucOlay({ id, eylem, durum: 'uyandiriliyor', kaynak });
+  onayTakibi.basla(id, kaynak, t0);
+  uyanisYayinla('uzaktan', undefined, { gucId: id, hedef, greeter: hedef });
+  res.json({ ok: true, id });
+});
+
+// ---------- Ekrandaki gönderilerin doğruluk kontrolü (ekranDogrula.ts; Mac'te Jarvis Ekran uygulaması gerekir) ----------
+let ekranMesgul = false;
+app.post('/api/ekran/dogrula', async (req, res) => {
+  if (ekranMesgul) return res.status(409).json({ error: 'Ekran zaten inceleniyor' });
+  ekranMesgul = true;
+  // Sonucu söyleyecek cihaz: isteği yapan; Mac kısayolundan geldiyse karşılayan cihaz (masaüstü)
+  const konusan = req.body?.kaynak ? asDevice(req.body.kaynak) : wakeCfg().greeter;
+  const ekran = req.body?.ekran === 'ana' ? 'ana' : 'fare';
+  console.log(`[ekran] doğrulama istendi (${req.body?.via ?? konusan})`);
+  try {
+    const r = await ekraniDogrula({ ekran }, durum => broadcast({ type: 'ekran-dogrula', durum, konusan }));
+    broadcast({ type: 'ekran-dogrula', durum: 'bitti', konusan, ozet: r.ozet, sonuclar: r.sonuclar.map(x => ({ hukum: x.hukum, iddia: x.gonderi.iddia, ozet: x.ozet, kaynaklar: x.kaynaklar })) });
+    res.json(r);
+  } catch (e) {
+    const hata = (e as Error).message;
+    console.warn('[ekran] hata:', hata);
+    // İsteği bir Jarvis cihazı yaptıysa hatayı o kendisi söyler (çift ses olmasın); kısayoldan geldiyse olayla
+    if (!req.body?.kaynak) broadcast({ type: 'ekran-dogrula', durum: 'hata', konusan, ozet: hata });
+    res.status(502).json({ error: hata });
+  } finally { ekranMesgul = false; }
+});
+
+// ---------- Gündem Dedektifi: X gündemi → siyasi olmayan başlıklar → tweetler → doğrulama kartları (gundem/) ----------
+app.post('/api/gundem/basla', (req, res) => {
+  if (gundemCalisiyor()) return res.status(409).json({ error: 'Gündem Dedektifi zaten çalışıyor' });
+  const konusan = req.body?.kaynak ? asDevice(req.body.kaynak) : wakeCfg().greeter;
+  const mod = req.body?.mod === 'viral' ? 'viral' : 'gundem';
+  console.log(`[gündem] başlatıldı (${konusan}) · ${mod === 'viral' ? 'yalan avı' : 'gündem'}`);
+  (mod === 'viral' ? viralAvi : gundemDedektifi)(konusan, o => broadcast(o)).catch(e => broadcast({ type: 'gundem', adim: 'hata', metin: (e as Error).message, konusan, mod }));
+  res.json({ ok: true });
+});
+app.post('/api/gundem/durdur', (_req, res) => { gundemDurdur(); res.json({ ok: true }); });
+
+// Masaüstü sayfası uyanış olayını görünürken aldı: kanıt
+app.post('/api/guc/onay', (req, res) => {
+  const ok = onayTakibi.onayla(String(req.body?.id ?? ''));
+  res.json({ ok });
+});
+
+// Çekim öncesi kontrol listesi
+app.get('/api/guc/durum', async (_req, res) => {
+  const [kapak, koruyucu] = await Promise.all([guc.kapakKapaliMi(), guc.ekranKoruyucuSuresi()]);
+  kapakKapali = kapak;
+  res.json({
+    destekli: guc.destekli, neden: guc.nedenDevreDisi, acik: gucCfg().acik, hedef: gucCfg().hedef, dinleyen: gucCfg().dinleyen,
+    uykuEngeli: guc.uykuEngelliMi, kapakKapali: kapak, ekranKoruyucuSn: koruyucu,
+    hedefBagli: presence().includes(gucCfg().hedef), dinleyenBagli: presence().includes(gucCfg().dinleyen),
+    tarayici: guc.tarayici, sonSureMs: onayTakibi.sonSureMs, sonDurum: onayTakibi.sonDurum,
+  });
 });
 
 app.post('/api/sleep', (_req, res) => {

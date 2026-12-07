@@ -1,6 +1,7 @@
 // Kitaplık: rafın haritası (her kitabın video karesindeki kutusu), kapaklar, özetler ve notlar.
 // Hepsi server/data altında durur (git'e girmez). Kutular VİDEO NORMALİZE koordinattadır (0..1, aynalanmamış):
 // pencere boyutu değişse de istemci makeMapper ile doğru ekran konumunu bulur.
+import { jpegGri, kutuOturt } from './kutuOturt.js';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,6 +91,8 @@ export interface Referans {
   /** Rafın küçük gri resmi (base64, 96×54 bayt): kamera kıpırdadı mı karşılaştırması için */
   kucukResim: string;
   at: string;
+  /** Haritanın tarandığı kameranın deviceId'si (başka kamerayla açılınca uyarı için) */
+  kamera?: string;
 }
 
 export interface Kitaplik { kitaplar: Kitap[]; referans: Referans | null; bolumler: Bolum[] }
@@ -409,13 +412,22 @@ async function visionAll(parts: Parca[], prompt: string): Promise<{ text: string
   return out;
 }
 
-export async function scanShelf(parts: Parca[], ref: Omit<Referans, 'at'>): Promise<TaramaCevabi> {
+/**
+ * o.oturt (arka kamera, aynasız): modelin kutuları her parçanın görüntüsündeki gerçek sırt ve raf kenarlarına oturtulur
+ * (kutuOturt.ts). Ön kamerada kapalı: eski davranış.
+ */
+export async function scanShelf(parts: Parca[], ref: Omit<Referans, 'at'>, o: { oturt?: boolean } = {}): Promise<TaramaCevabi> {
   const t0 = Date.now();
   // Kayıtlı kitaplar (telefonla, bölüm fotoğraflarıyla ya da elle eklenenler) modele aday liste olarak verilir
   const adlar = [...new Set(read().kitaplar.filter(b => b.ad).map(b => b.ad!))].slice(0, 400);
   const res = await visionAll(parts, scanPrompt(adlar));
   if (res.every(r => r.err)) throw new Error(res[0].err);
-  const found = tekilAdlar(mergeParts(parts.map((p, i) => ({ ...p, found: parseScan(res[i].text) }))), adlar);
+  const oturt = (p: Parca, f: Bulunan[]) => {
+    if (!o.oturt || !f.length) return f;
+    const g = jpegGri(p.jpegBase64);
+    return g ? f.map(b => ({ ...b, kutu: kutuOturt(g, b.kutu) })) : f;
+  };
+  const found = tekilAdlar(mergeParts(parts.map((p, i) => ({ ...p, found: oturt(p, parseScan(res[i].text)) }))), adlar);
   const text = res.map(r => r.text).join(' ');
   const cur = read();
   if (!found.length) {
@@ -674,7 +686,8 @@ export function libraryRouter(): Router {
     let referans = cur.referans;
     if (body.referans && typeof body.referans.kucukResim === 'string') {
       const g = posInt(body.referans.genislik, 10000), y = posInt(body.referans.yukseklik, 10000);
-      if (g && y && body.referans.kucukResim.length < 20000) referans = { genislik: g, yukseklik: y, kucukResim: body.referans.kucukResim, at: new Date().toISOString() };
+      const kamera = typeof body.referans.kamera === 'string' && /^[\w+/=.-]{1,200}$/.test(body.referans.kamera) ? body.referans.kamera : cur.referans?.kamera;
+      if (g && y && body.referans.kucukResim.length < 20000) referans = { genislik: g, yukseklik: y, kucukResim: body.referans.kucukResim, at: new Date().toISOString(), ...(kamera ? { kamera } : {}) };
     }
     // Bölüm alanları (K ayar modunda çizilir); fotoğraflar ve listeler korunur
     const bol = cur.bolumler.map(b => {
@@ -692,6 +705,7 @@ export function libraryRouter(): Router {
   r.post('/api/kitaplik/tara', async (req, res) => {
     const genislik = posInt(req.body?.genislik, 10000), yukseklik = posInt(req.body?.yukseklik, 10000);
     const kucukResim = typeof req.body?.kucukResim === 'string' && req.body.kucukResim.length < 20000 ? req.body.kucukResim : '';
+    const kamera = typeof req.body?.kamera === 'string' && /^[\w+/=.-]{1,200}$/.test(req.body.kamera) ? req.body.kamera : undefined;
     const raw: any[] = Array.isArray(req.body?.parcalar) ? req.body.parcalar.slice(0, 12) : req.body?.resim ? [{ resim: req.body.resim, x: 0, y: 0, w: 1, h: 1 }] : [];
     const parts: Parca[] = [];
     for (const p of raw) {
@@ -702,7 +716,7 @@ export function libraryRouter(): Router {
     }
     if (!parts.length || !genislik || !yukseklik) return res.status(400).json({ error: 'resim ya da parcalar, genislik ve yukseklik gerekli' });
     try {
-      res.json(await scanShelf(parts, { genislik, yukseklik, kucukResim }));
+      res.json(await scanShelf(parts, { genislik, yukseklik, kucukResim, ...(kamera ? { kamera } : {}) }, { oturt: req.body?.oturt === true }));
     } catch (e) {
       console.warn('[kitaplık] tarama hatası', (e as Error).message);
       res.status(502).json({ error: `Tarama yapılamadı: ${String((e as Error).message).slice(0, 120)}` });

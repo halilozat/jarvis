@@ -6,16 +6,8 @@ import { createRecognizer } from './speech';
 
 // ---------------------------------------------------------------- Komut eşleştirme
 
-/** Küçük harf, Türkçe harfler sadeleşir (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u), noktalama boşluğa döner. */
-export function fold(s: string): string {
-  return s
-    .toLocaleLowerCase('tr')
-    .replace(/[çğıöşüâîû]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c)
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
+export { fold } from './fold';
+import { fold } from './fold';
 
 // Ses tanıma "Jarvis"i çoğu zaman Türkçe yazımla duyar: carvis, cervis, çarvis (→ carvis), jarviz…
 const NAME = /\b(jarvis|carvis|cervis|jervis|carviz|jarviz)\b/;
@@ -149,6 +141,8 @@ export function listenForCommand(o: {
   ctx?: AudioContext;
   stream?: MediaStream;
   onInterim?(t: string): void;
+  /** Varsayılan: "uyan Jarvis". Uzaktan güç gibi başka komutlar için özel eşleştirici */
+  eslesme?(t: string): boolean;
 }): CommandListen {
   const t0 = performance.now();
   let settle!: (r: CommandResult) => void;
@@ -167,7 +161,7 @@ export function listenForCommand(o: {
   const report = (via: 'routellm' | 'webspeech', text: string, final: boolean) => {
     if (done) return;
     if (text) heardAll = text;
-    if (text && isWakePhrase(text, o.strict)) return finish(true, via, text);
+    if (text && (o.eslesme ? o.eslesme(text) : isWakePhrase(text, o.strict))) return finish(true, via, text);
     if (final && (via === 'routellm' || !recorderOk)) finish(false, null);
   };
 

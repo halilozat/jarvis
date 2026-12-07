@@ -69,6 +69,34 @@ class VoiceEngine {
     return this.unlocked;
   }
 
+  /**
+   * Dokunuşsuz çalışan bağlam (uzaktan açılış: sayfa yeniden yüklendiyse kimse tıklamamış olabilir). Bağlam varsa
+   * sürdürür; yoksa yenisini açmayı dener ve yalnızca tarayıcı çalmasına izin verirse (otomatik oynatma izni) benimser.
+   * Çalışmayan bağlam <audio>'ya bağlanmaz: bağlansaydı karşılama sesi de susardı.
+   */
+  async hazirla(): Promise<AudioContext | null> {
+    const bekle = (ctx: AudioContext) => Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+    if (this.ctx) {
+      if (this.ctx.state !== 'running') await bekle(this.ctx);
+      return this.ctx.state === 'running' ? this.ctx : null;
+    }
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx: AudioContext = new AC();
+      if (ctx.state !== 'running') await bekle(ctx);
+      const arada = this.ctx as AudioContext | null; // beklerken bir dokunuş bağlam açmış olabilir
+      if (ctx.state !== 'running' || arada) { ctx.close().catch(() => {}); return arada?.state === 'running' ? arada : null; }
+      this.ctx = ctx;
+      const src = ctx.createMediaElementSource(this.audio);
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.buf = new Uint8Array(this.analyser.fftSize);
+      src.connect(this.analyser);
+      this.analyser.connect(ctx.destination);
+      return ctx;
+    } catch { return null; }
+  }
+
   /** Sunucu sesi ya da tarayıcı sesi şu an çalıyor mu (alkış dinleyicisi bu sürede kapalı) */
   isPlaying(): boolean { return !this.audio.paused || this.speakingBrowser || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking); }
 

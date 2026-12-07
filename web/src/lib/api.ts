@@ -188,10 +188,12 @@ export function ttsUrl(text: string, voice?: VoiceSel, i?: number, n?: number, c
 export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onStatus: (ok: boolean) => void, role: 'screen' | 'camera' = 'screen') {
   let es: EventSource | null = null;
   let closed = false;
+  let sonId = '';
   const open = () => {
-    es = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}${token ? `&token=${encodeURIComponent(token)}` : ''}`);
+    // Yeniden bağlanırken son görülen olay kimliği: sunucu kaçırılan önemli olayları (uyanış, uyku, güç) tekrar gönderir
+    es = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}${sonId ? `&son=${sonId}` : ''}${token ? `&token=${encodeURIComponent(token)}` : ''}`);
     es.onopen = () => onStatus(true);
-    es.onmessage = m => { try { onEvent(JSON.parse(m.data)); } catch { /* yok say */ } };
+    es.onmessage = m => { if (m.lastEventId) sonId = m.lastEventId; try { onEvent(JSON.parse(m.data)); } catch { /* yok say */ } };
     es.onerror = () => {
       onStatus(false);
       es?.close();
@@ -200,4 +202,38 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
   };
   open();
   return () => { closed = true; es?.close(); };
+}
+
+// ---------- Uzaktan Güç (tabletten masaüstünün ekranını kapat / aç) ----------
+export interface GucDurumu {
+  destekli: boolean; neden: string | null; acik: boolean; hedef: Device; dinleyen: Device;
+  uykuEngeli: boolean; kapakKapali: boolean; ekranKoruyucuSn: number | null; hedefBagli: boolean; dinleyenBagli: boolean;
+  tarayici: string; sonSureMs: number | null; sonDurum: string | null;
+}
+export async function postGuc(eylem: 'ac' | 'kapat', kaynak: Device): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const r = await fetch('/api/guc', { method: 'POST', headers: headers(), body: JSON.stringify({ eylem, kaynak }) });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { ok: false, id: j.id, error: j.error || `HTTP ${r.status}` };
+}
+export const postGucOnay = (id: string) => fetch('/api/guc/onay', { method: 'POST', headers: headers(), body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
+export async function getGucDurum(): Promise<GucDurumu> {
+  const r = await fetch('/api/guc/durum', { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// ---------- Ekrandaki gönderilerin doğruluk kontrolü (Mac'te Jarvis Ekran uygulaması) ----------
+export async function postEkranDogrula(kaynak: Device): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch('/api/ekran/dogrula', { method: 'POST', headers: headers(), body: JSON.stringify({ kaynak, ekran: 'fare' }) });
+  if (r.ok) return { ok: true };
+  const j = await r.json().catch(() => ({}));
+  return { ok: false, error: j.error || `HTTP ${r.status}` };
+}
+
+// ---------- Gündem Dedektifi (X gündemi doğrulama) ----------
+export async function postGundem(eylem: 'basla' | 'durdur', kaynak: Device, mod: 'gundem' | 'viral' = 'gundem'): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch(`/api/gundem/${eylem}`, { method: 'POST', headers: headers(), body: JSON.stringify({ kaynak, mod }) });
+  if (r.ok) return { ok: true };
+  const j = await r.json().catch(() => ({}));
+  return { ok: false, error: j.error || `HTTP ${r.status}` };
 }

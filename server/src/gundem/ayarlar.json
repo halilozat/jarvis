@@ -1,0 +1,17 @@
+{
+  "kontrol_edilecek_baslik_sayisi": 4,
+  "baslik_basina_tweet": 3,
+  "siyasi_filtre": true,
+  "kullanici_adi_bulaniklastirma": true,
+  "bekleme_araligi_ms": [
+    1500,
+    4000
+  ],
+  "pencere": [
+    1440,
+    900
+  ],
+  "profil_klasoru": "~/.jarvis/x-profile",
+  "tarayici_kanali": "chrome",
+  "tarayici": "mevcut"
+}

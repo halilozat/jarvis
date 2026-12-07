@@ -54,7 +54,7 @@ export interface JarvisSayfa {
   benzer: string[];
   at: string;
 }
-export interface Referans { genislik: number; yukseklik: number; kucukResim: string; at?: string }
+export interface Referans { genislik: number; yukseklik: number; kucukResim: string; at?: string; /** Tarandığı kameranın deviceId'si */ kamera?: string }
 export interface Kitaplik { kitaplar: Kitap[]; referans: Referans | null; bolumler?: Bolum[] }
 export interface TaramaCevabi { kitaplik: Kitaplik; bulunan: number; belirsiz: number; ms: number; model: string; parca: number; hata?: string }
 /** Karenin bir parçası (JPEG) ve karedeki yeri (0..1, aynalanmamış) */
@@ -69,13 +69,14 @@ const post = <T>(url: string, body: unknown) => fetch(url, { method: 'POST', hea
 
 export const getLibrary = () => fetch('/api/kitaplik', { headers: headers() }).then(r => json<Kitaplik>(r));
 export const saveLibrary = (k: { kitaplar: Kitap[]; referans?: Referans | null; bolumler?: { id: number; alan: Kutu | null }[] }) => post<Kitaplik>('/api/kitaplik', k);
-export const scanLibrary = (body: { parcalar: TaramaParcasi[]; genislik: number; yukseklik: number; kucukResim: string }) => post<TaramaCevabi>('/api/kitaplik/tara', body);
+export const scanLibrary = (body: { parcalar: TaramaParcasi[]; genislik: number; yukseklik: number; kucukResim: string; kamera?: string; /** Arka kamera: kutular sırt kenarlarına oturtulsun */ oturt?: boolean }) => post<TaramaCevabi>('/api/kitaplik/tara', body);
 
 /**
  * Tam çözünürlüklü kareyi örtüşen parçalara böl ve büyüt. Uzaktaki sırtlar tek karede okunmuyor: gerçek rafta tam
  * kare 20 kutu / ~8 doğru ad verirken, aynı bölgenin büyütülmüş parçası tek başına 53 kutu / ~25 doğru ad verdi.
  */
-export function tileFrame(frame: HTMLCanvasElement, region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 }, cols = 3, rows = 2, overlap = 0.12): TaramaParcasi[] {
+/** Kareyi örtüşen parçalara böler. Varsayılan: yatay karede 3×2, dikey karede (telefon) 2×3: parçalar kareye yakın kalsın, kutular isabetli gelsin */
+export function tileFrame(frame: HTMLCanvasElement, region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 }, cols = frame.height > frame.width ? 2 : 3, rows = frame.height > frame.width ? 3 : 2, overlap = 0.12): TaramaParcasi[] {
   const tw = region.w / (cols - (cols - 1) * overlap), th = region.h / (rows - (rows - 1) * overlap);
   const out: TaramaParcasi[] = [];
   for (let r = 0; r < rows; r++) {

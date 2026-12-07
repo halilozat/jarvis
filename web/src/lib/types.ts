@@ -70,8 +70,11 @@ export type ServerEvent =
   | { type: 'settings'; photoMode: 'haber' | 'video'; voice: VoiceSel; sfx: boolean; wake: WakeConfig; ui: UiMode }
   | { type: 'attention'; ms: number; by: Device }
   | { type: 'attention_end' }
-  | { type: 'wake'; at: number; greeting: { period: GreetingPeriod; text: string }; greeter: Device; brief: boolean; sabah?: boolean; voice: VoiceSel; via: string }
-  | { type: 'sleep' }
+  | { type: 'wake'; at: number; greeting: { period: GreetingPeriod; text: string }; greeter: Device; brief: boolean; sabah?: boolean; voice: VoiceSel; via: string; gucId?: string; hedef?: Device }
+  | { type: 'sleep'; hedef?: Device; karanlik?: boolean; via?: string }
+  | { type: 'gundem'; adim: string; metin?: string; kart?: import('../components/GundemPanel').GundemKart; basliklar?: string[]; ozet?: string; konusan: Device; yol?: 'claude' | 'jarvis'; mod?: 'gundem' | 'viral'; onyukle?: string[] }
+  | { type: 'ekran-dogrula'; durum: 'yakalaniyor' | 'okunuyor' | 'kontrol' | 'bitti' | 'hata'; konusan: Device; ozet?: string; sonuclar?: { hukum: string; iddia: string | null; ozet: string; kaynaklar: { ad: string; baslik: string; url: string }[] }[] }
+  | { type: 'guc-durum'; id: string; eylem: 'ac' | 'kapat'; durum: 'uyandiriliyor' | 'acildi' | 'yanit-yok' | 'kapatiliyor' | 'kapatildi' | 'hata'; sureMs?: number; neden?: string; kaynak: Device }
   | { type: 'dashboard'; data: Dashboard }
   | { type: 'cleared' }
   | { type: 'kitaplik' }
@@ -106,6 +109,8 @@ export interface WakeConfig {
   idleMinutes: number;
   /** Uyanış görünümü: klasik ya da atölye (müzik + şıklatma) */
   stil?: 'klasik' | 'atolye';
+  /** Uzaktan güç: dinleyen cihaz sesle hedefin ekranını kapatır/açar */
+  uzaktanGuc?: { acik: boolean; dinleyen: Device; hedef: Device };
 }
 export interface Health {
   routellm: { ok: boolean; ms: number | null };

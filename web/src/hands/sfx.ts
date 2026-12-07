@@ -11,16 +11,26 @@ export class Sfx {
     if (!this.ctx) {
       const AC = window.AudioContext || (window as any).webkitAudioContext;
       if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.55;
-      this.master.connect(this.ctx.destination);
-      const len = this.ctx.sampleRate * 2;
-      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const ch = this.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      this.kur(new AC());
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx!.state === 'suspended') this.ctx!.resume().catch(() => {});
+  }
+
+  /** Hazır (çalışan) bir AudioContext'e bağlan: sesli komutla açılan panellerde kullanıcı hareketi olmayabilir */
+  baglan(ctx: AudioContext) {
+    if (!this.ctx) this.kur(ctx);
+    if (this.ctx!.state === 'suspended') this.ctx!.resume().catch(() => {});
+  }
+
+  private kur(ctx: AudioContext) {
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.55;
+    this.master.connect(ctx.destination);
+    const len = ctx.sampleRate * 2;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
   }
 
   /** Yüz kilidi: iki kısa yükselen bip ve ince bir tık */
@@ -34,6 +44,13 @@ export class Sfx {
       o.connect(g).connect(this.master!); o.start(t0 + d); o.stop(t0 + d + 0.1);
     });
     this.burst(0.05, 4000, 2000, 0.15, 'highpass', 1, 0.2);
+  }
+
+  /** Kod Atölyesi: mekanik klavye tuşu (kısa tık + gövde). guclu: Enter/boşluk gibi daha tok vuruş */
+  tus(guclu = false) {
+    const f = 2600 + Math.random() * 2200;
+    this.burst(guclu ? 0.05 : 0.025, f, f * 0.6, guclu ? 0.16 : 0.09, 'bandpass', 2.2);
+    this.tone(guclu ? 150 : 210 + Math.random() * 60, 0.035, guclu ? 0.07 : 0.035, 'sine', 90);
   }
 
   setOn(on: boolean) { this.on = on; if (!on) this.setRoar(0); }
@@ -205,6 +222,13 @@ export class Sfx {
   setCrackle(level: number) {
     if (!this.ok()) return;
     if (level > 0.01 && Math.random() < level * 0.35) this.burst(0.06 + Math.random() * 0.08, 2500 + Math.random() * 3000, 900, 0.25 * level, 'bandpass', 4);
+  }
+
+  /** baglan() ile alınan ortak bağlamı kapatmadan bırak (Jarvis'in sesi aynı bağlamı kullanır) */
+  birak() {
+    try { this.master?.disconnect(); } catch { /* yok say */ }
+    this.master = null;
+    this.ctx = null;
   }
 
   stop() {

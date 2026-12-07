@@ -3,7 +3,7 @@
 // çiz: tarama, alanın içindeki belirsiz sırtları o bölümün yakın çekim listesiyle tamamlar. Kaydet → server/data/kitaplik.json
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Bolum, Kitap, Kutu } from '../lib/library';
-import { makeMapper } from './tracker';
+import { ekranKutu, kutuEkran, makeMapper, makeUnmapper } from './geometri';
 
 interface Props {
   books: Kitap[];
@@ -11,6 +11,8 @@ interface Props {
   bolumler: Bolum[];
   /** Ekran ve video boyutu (kutular video normalize, aynalanmamış) */
   W: number; H: number; vw: number; vh: number;
+  /** Ekrandaki ayna (çizim ve sürükleme dönüşümü buna uyar) */
+  ayna: boolean;
   scanning: boolean;
   moved: boolean;
   demo: boolean;
@@ -42,23 +44,11 @@ export default function LibraryEditor(p: Props) {
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
-  const map = useMemo(() => makeMapper(p.vw, p.vh, p.W, p.H), [p.vw, p.vh, p.W, p.H]);
-  /** Ekran → video normalize (makeMapper'ın tersi: ayna + object-fit: cover) */
-  const unmap = useMemo(() => {
-    const s = Math.max(p.W / p.vw, p.H / p.vh);
-    const dw = p.vw * s, dh = p.vh * s, ox = (p.W - dw) / 2, oy = (p.H - dh) / 2;
-    return (x: number, y: number) => ({ u: (p.W - x - ox) / dw, v: (y - oy) / dh });
-  }, [p.vw, p.vh, p.W, p.H]);
-
-  const toRect = (k: Kutu): R => {
-    const a = map(k[1], k[0]), c = map(k[3], k[2]);
-    return { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y) };
-  };
-  const toKutu = (r: R): Kutu => {
-    const a = unmap(r.x, r.y), c = unmap(r.x + r.w, r.y + r.h);
-    const cl = (v: number) => Math.max(0, Math.min(1, v));
-    return [cl(Math.min(a.v, c.v)), cl(Math.min(a.u, c.u)), cl(Math.max(a.v, c.v)), cl(Math.max(a.u, c.u))];
-  };
+  // Ekran ↔ video normalize (ayna ayarına uyar; kutular aynalanmamış saklanır)
+  const map = useMemo(() => makeMapper(p.vw, p.vh, p.W, p.H, p.ayna), [p.vw, p.vh, p.W, p.H, p.ayna]);
+  const unmap = useMemo(() => makeUnmapper(p.vw, p.vh, p.W, p.H, p.ayna), [p.vw, p.vh, p.W, p.H, p.ayna]);
+  const toRect = (k: Kutu): R => kutuEkran(k, map);
+  const toKutu = (r: R): Kutu => ekranKutu(r, unmap);
 
   const change = (id: string, patch: Partial<Kitap>) => {
     setList(l => l.map(b => (b.id === id ? { ...b, ...patch, elle: true } : b)));

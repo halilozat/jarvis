@@ -73,16 +73,9 @@ export async function loadLandmarker(onStatus?: (s: string) => void): Promise<{ 
   }
 }
 
-/** Videodaki normalize noktayı (0..1) ekran pikseline çevirir: object-fit: cover + ayna */
-export function makeMapper(vw: number, vh: number, W: number, H: number, mirror = true) {
-  const s = Math.max(W / vw, H / vh);
-  const dw = vw * s, dh = vh * s;
-  const ox = (W - dw) / 2, oy = (H - dh) / 2;
-  return (u: number, v: number): P => {
-    const x = ox + u * dw;
-    return { x: mirror ? W - x : x, y: oy + v * dh };
-  };
-}
+/** Video ↔ ekran dönüşümü geometri.ts'te (ayna ayarına uyar); eski içe aktarmalar bozulmasın diye buradan da verilir */
+export { makeMapper } from './geometri';
+import { makeMapper } from './geometri';
 
 /** Bir kare: ekrandaki eller (kimlik = MediaPipe'ın sağ/sol etiketi) */
 export function detect(lm: HandLandmarker, video: HTMLVideoElement, ts: number, W: number, H: number): RawHand[] {

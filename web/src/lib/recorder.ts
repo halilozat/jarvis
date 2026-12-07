@@ -16,8 +16,14 @@ function pickMime(): string | undefined {
 }
 
 export async function startRecording(h: {
-  /** Konuşma algılandıysa kayıt; hiç konuşulmadıysa null (boşuna istek gönderilmez) */
-  onStop(blob: Blob | null): void;
+  /** Konuşma algılandıysa kayıt; hiç konuşulmadıysa null (boşuna istek gönderilmez).
+   *  erkenGecerli: son onSessizlik kaydından sonra yeni konuşma olmadı (o kaydın yazısı kullanılabilir). */
+  onStop(blob: Blob | null, bilgi?: { erkenGecerli: boolean }): void;
+  /** Konuşma erkenMs kadar susunca o ana kadarki kayıt (her sessizlikte bir kez). Yazıya çevirmeyi tam sessizlik
+   *  süresini beklemeden başlatmak için: kayıt sürer, konuşma devam ederse yenisi gelir. */
+  onSessizlik?(blob: Blob): void;
+  /** onSessizlik için bekleme (varsayılan 500 ms) */
+  erkenMs?: number;
   onLevel?(level: number): void;
   /** Konuşma başladıktan sonra bu kadar sessizlikte dur (varsayılan 1400 ms) */
   silenceMs?: number;
@@ -47,13 +53,18 @@ export async function startRecording(h: {
   const source = ctx.createMediaStreamSource(stream);
   source.connect(analyser);
   // Bağlam askıdaysa seviye hep sıfır görünür: o durumda konuşma "duyulmuş" sayılır, kayıt süre sonunda gönderilir.
-  const blind = ctx.state !== 'running';
+  // Telefonda yeni bağlam çoğu zaman askıda doğar ve birkaç yüz ms içinde çalışır: sürdürmeyi dene; çalışınca gerçek
+  // sessizlik algısına geç (yoksa her kayıt 6 sn sürer).
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  let blind = ctx.state !== 'running';
   const buf = new Uint8Array(analyser.fftSize);
   const t0 = performance.now();
   let heard = false;
   let lastVoice = t0;
   let raf = 0;
   let stopped = false;
+  let erkenSes = -1; // son erken kaydın alındığı konuşma anı (lastVoice); -1: yok
+  const erkenMs = h.erkenMs ?? 500;
 
   const finish = () => {
     if (stopped) return;
@@ -65,7 +76,7 @@ export async function startRecording(h: {
     source.disconnect();
     if (ownStream) stream.getTracks().forEach(t => t.stop());
     if (!h.ctx) ctx.close().catch(() => {});
-    h.onStop(heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null);
+    h.onStop(heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
   };
 
   const tick = () => {
@@ -75,7 +86,13 @@ export async function startRecording(h: {
     const rms = Math.sqrt(sum / buf.length);
     h.onLevel?.(Math.min(1, rms * 4));
     const now = performance.now();
+    if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 1000; lastVoice = now; } // uzun kör kaldıysa konuşma başlamış olabilir
     if (rms > 0.035 || blind) { heard = true; lastVoice = blind ? t0 : now; }
+    // Parçalar 250 ms'de bir gelir: 500 ms sessizlikte konuşmanın sonu kayıttadır
+    if (h.onSessizlik && heard && !blind && erkenSes !== lastVoice && now - lastVoice > erkenMs && chunks.length) {
+      erkenSes = lastVoice;
+      try { h.onSessizlik(new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' })); } catch { /* yok say */ }
+    }
     if ((heard && !blind && now - lastVoice > silenceMs) || (!heard && now - t0 > noSpeechMs) || now - t0 > (blind ? noSpeechMs : maxMs)) return finish();
     raf = requestAnimationFrame(tick);
   };

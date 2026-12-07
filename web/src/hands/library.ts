@@ -8,6 +8,8 @@ import type { P, TrackedHand } from './gestures';
 import type { Sfx } from './sfx';
 import { kalemleIsaretle, kalemleYaz } from './pen';
 import { makeMapper } from './tracker';
+import { ayna } from './ayna';
+import { kirpmaKaynagi, kutuEkran, savurmaYonu } from './geometri';
 
 export type Faz = 'bos' | 'secili' | 'tutuldu' | 'ucuyor' | 'kapak' | 'aciliyor' | 'acik' | 'kapaniyor' | 'donuyor';
 
@@ -241,6 +243,8 @@ export class Library {
   private W = 0; private H = 0; private dpr = 1;
   private rects = new Map<string, Rect>();
   private zoneRect: Rect | null = null;
+  /** Koparma: el kameraya bu oranda yaklaşınca (boyutu büyüyünce) kitap raftan çıkar (⚙ ayarı) */
+  cekmeEsigi = 0.22;
   private rectKey = '';
   /** Harita her değiştiğinde artar (ekran dikdörtgenleri yeniden hesaplanır) */
   private booksVer = 0;
@@ -315,7 +319,7 @@ export class Library {
 
   private ensureRects() {
     const vw = this.video.videoWidth || this.ref?.genislik || 1920, vh = this.video.videoHeight || this.ref?.yukseklik || 1080;
-    const key = `${this.W}x${this.H}:${vw}x${vh}:${this.booksVer}`;
+    const key = `${this.W}x${this.H}:${vw}x${vh}:${this.booksVer}:${ayna.acik ? 'a' : 'd'}`;
     if (key === this.rectKey) return;
     this.rectKey = key;
     this.rects.clear();
@@ -323,9 +327,7 @@ export class Library {
     let zx0 = Infinity, zy0 = Infinity, zx1 = -Infinity, zy1 = -Infinity;
     for (const b of this.books) {
       if (!b.kutu) continue;
-      const [y0, x0, y1, x1] = b.kutu;
-      const a = map(x0, y0), c = map(x1, y1);
-      const r = { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y) };
+      const r = kutuEkran(b.kutu, map);
       this.rects.set(b.id, r);
       zx0 = Math.min(zx0, r.x); zy0 = Math.min(zy0, r.y); zx1 = Math.max(zx1, r.x + r.w); zy1 = Math.max(zy1, r.y + r.h);
     }
@@ -474,7 +476,7 @@ export class Library {
     }
     held.lostAt = null;
     const moved = dist(h.shape.pinchPt, held.start) / (Math.min(this.W, this.H) * 0.11);
-    const grow = (h.shape.size / held.size - 1) / 0.22;
+    const grow = (h.shape.size / held.size - 1) / this.cekmeEsigi;
     this.tension = clamp(Math.max(moved, grow), 0, 1.2);
     if (this.tension >= 1) this.detach(h, now);
   }
@@ -489,15 +491,14 @@ export class Library {
       g.fillStyle = '#34465a'; g.fillRect(0, 0, c.width, c.height);
       return c;
     }
-    const [y0, x0, y1, x1] = k.kutu;
-    const sx = x0 * vw, sy = y0 * vh, sw = Math.max(2, (x1 - x0) * vw), sh = Math.max(2, (y1 - y0) * vh);
+    const { sx, sy, sw, sh, cevir } = kirpmaKaynagi(k.kutu, vw, vh);
     // Çok küçük sırtlar uçarken bulanık olmasın diye en az 2×
     const up = Math.max(1, Math.min(4, 320 / sh));
     c.width = Math.round(sw * up); c.height = Math.round(sh * up);
     const g = c.getContext('2d')!;
     g.filter = VIDEO_FILTER;
     g.imageSmoothingQuality = 'high';
-    g.translate(c.width, 0); g.scale(-1, 1); // ekrandaki ayna
+    if (cevir) { g.translate(c.width, 0); g.scale(-1, 1); } // ekranda aynalıysa kırpıntı da aynalı
     g.drawImage(this.video, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
   }
@@ -507,6 +508,34 @@ export class Library {
   private detach(h: TrackedHand, now: number) {
     this.detachVia({ x: lerp(h.shape.pinchPt.x, this.W / 2, 0.3), y: Math.min(h.shape.pinchPt.y, this.H * 0.6) }, now);
   }
+
+  // ---------------------------------------------------------------- Dokunmatik (telefon/tablet: elsiz kullanım)
+
+  /** Dokunulan noktadaki sırt raftan çıkıp açılır (el jestinin dokunmatik karşılığı). Kitap yoksa false. */
+  dokunSec(p: P): boolean {
+    if (this.out || this.paused) return false;
+    this.ensureRects();
+    let en: { id: string; d: number } | null = null;
+    const m = Math.max(10, Math.min(this.W, this.H) * 0.015);
+    for (const [id, r] of this.rects) {
+      if (!inRect(r, p, m, m)) continue;
+      const d = Math.abs(p.x - (r.x + r.w / 2));
+      if (!en || d < en.d) en = { id, d };
+    }
+    return en ? this.cagir(en.id) : false;
+  }
+  /** Açık kitap: sayfa çevir (+1 sonraki, −1 önceki) */
+  dokunSayfa(dir: 1 | -1): boolean {
+    const o = this.out;
+    if (!o || this.faz !== 'acik' || o.flip || this.yazim) return false;
+    const spreads = Math.ceil(o.pages.length / 2);
+    if ((dir === 1 && o.spread < spreads - 1) || (dir === -1 && o.spread > 0)) { this.flipPage(dir, performance.now()); return true; }
+    this.sfx.tick(0.1);
+    return false;
+  }
+  /** Açık kitap: özeti oku (👍 basılı tutmanın karşılığı) */
+  dokunOku() { if (this.out && this.faz === 'acik') this.hooks.onRead(this.out.k); }
+  get kitapAcik() { return !!this.out && this.faz === 'acik'; }
 
   /** Jarvis'in önerdiği kitabı çağır (El Kontrolü açıkken): sırtı parlar, ardından raftan çıkıp açılır */
   cagir(id: string): boolean {
@@ -523,7 +552,8 @@ export class Library {
     const rafta = this.rects.get(k.id);
     const r = rafta ?? { x: this.W / 2 - 16, y: this.H + 20, w: 32, h: Math.min(this.H * 0.3, 240) };
     const spine = this.grabSpine ?? this.crop(k, r);
-    const Hb = Math.min(this.H * 0.64, this.W * 0.42);
+    // Dikey ekranda (telefon) kitap genişliğin büyük kısmını kaplar; yatayda eskisi gibi
+    const Hb = this.W >= this.H ? Math.min(this.H * 0.64, this.W * 0.42) : Math.min(this.H * 0.46, this.W * 0.7);
     const C = Hb * 0.66;
     const T = clamp((Hb * r.w) / Math.max(1, r.h), Hb * 0.05, Hb * 0.32);
     const cover = makeCover(k, spine);
@@ -687,8 +717,10 @@ export class Library {
     const spreads = Math.ceil(o.pages.length / 2);
     for (const h of hands) {
       // Sayfa çevir: yatay savurma (hız eşiği), dikey hareket sayılmaz
-      if ((h.gesture === 'acik' || h.gesture === 'diger') && now - o.lastFlip > 650 && Math.abs(h.vel.x) > 1100 && Math.abs(h.vel.x) > Math.abs(h.vel.y) * 1.8) {
-        const dir: 1 | -1 = h.vel.x < 0 ? 1 : -1; // sola savur = sonraki sayfa
+      // Hız eşiği ekranla ölçeklenir (masaüstünde ~1100 px/sn; telefonda aynı el hareketi daha az piksel)
+      const esik = Math.max(380, Math.min(this.W, this.H) * 1.05);
+      if ((h.gesture === 'acik' || h.gesture === 'diger') && now - o.lastFlip > 650 && Math.abs(h.vel.x) > esik && Math.abs(h.vel.x) > Math.abs(h.vel.y) * 1.6) {
+        const dir = savurmaYonu(h.vel.x); // ekranda sola savur = sonraki sayfa (ayna açık da kapalı da)
         if ((dir === 1 && o.spread < spreads - 1) || (dir === -1 && o.spread > 0)) this.flipPage(dir, now);
         else this.sfx.tick(0.1);
         o.lastFlip = now;
@@ -1140,6 +1172,8 @@ export class Library {
   }
 
   private banner(g: CanvasRenderingContext2D, text: string, rgb: string, y: number) {
+    // Dikey ekranda (telefon) üst çubuğun ve çentiğin altına in
+    if (this.W < this.H) y += 64;
     g.save();
     g.font = `700 ${clamp(this.W / 70, 15, 22)}px Rajdhani, sans-serif`;
     const tw = g.measureText(text).width;
@@ -1176,8 +1210,7 @@ export class Library {
       const lx = lineX ?? Infinity;
       for (const b of s.books) {
         if (!b.kutu) continue;
-        const a = map(b.kutu[1], b.kutu[0]), c = map(b.kutu[3], b.kutu[2]);
-        const r = { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y) };
+        const r = kutuEkran(b.kutu, map);
         if (r.x + r.w / 2 > lx) continue;
         // Çizgi geçtiği an parlak, sonra sakin bir çerçeve
         const since = lineX === null ? 9 : (lx - (r.x + r.w / 2)) / (zone.w / (SWEEP / 1000));

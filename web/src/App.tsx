@@ -33,9 +33,16 @@ import { toplantiKomutu } from './toplanti/komutlar';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
-import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
+import { gucKomutu } from './lib/guc';
+import { ekranKomutu } from './lib/ekran';
+import { dedektorKurKomutu, gundemKomutu, viralKomutu } from './lib/gundem';
+import { KodAtolyesi, YeniRozet } from './atolye/KodAtolyesi';
+import { kapanisCal } from './lib/kapanis';
+import { MOCK as KOD_ATOLYESI } from './atolye/mock';
+import { GundemPanel, type GundemDurum } from './components/GundemPanel';
 import './atolye/atolye.css';
 import { shrinkImage } from './lib/image';
 import { recorderSupported, startRecording } from './lib/recorder';
@@ -113,8 +120,11 @@ const ULTRON_KAYIT = (['war', 'eye', 'full'] as const).find(m => m === ULTRON_Q.
 const KITAPLIGIM_AC = /kitapl[ıi][gğ][ıi]m[ıi]?\s+(aç|göster|getir)/i;
 /** ?kitapligim=1: Kitaplığım açık başlar (deneme) */
 const KITAPLIGIM_PARAM = new URLSearchParams(location.search).get('kitapligim') === '1';
+/** ?atolye=1: Kod Atölyesi animasyonu sayfa açılınca başlar (çekim denemesi) */
+const KOD_ATOLYESI_PARAM = new URLSearchParams(location.search).get('atolye') === '1';
 /** "Jarvis, kitaplığımı tara" / "kitaplığı tarar mısın" / "rafları tara" (El Kontrolü kamerasıyla) */
-const KITAPLIK_TARA = /(kitapl[ıi]k|kitapl[ıi][gğ][ıi](m[ıi])?|raflar[ıi](m[ıi])?)\s.*?\btar(a|ar|at)/i;
+// "kitaplığımı tara" ya da "şimdi kitap okuyabilirim" (çekim senaryosu)
+const KITAPLIK_TARA = /(kitapl[ıi]k|kitapl[ıi][gğ][ıi](m[ıi])?|raflar[ıi](m[ıi])?)\s.*?\btar(a|ar|at)|\bkitap oku(yabilirim|yaca[gğ][ıi]m|mak istiyorum)\b/i;
 /** El Kontrolü açıkken: "Jarvis, Mars yap", "Jüpiter'e çevir", "gezegeni Dünya yap", "Güneş olsun" */
 const GEZEGEN_KOMUT = /(?:^|\s)(dünya|mars|jüpiter|jupiter|satürn|saturn|ay|güneş)(?:['’]?(?:y?[aeıiuü]|[dt][ae]|n[ıiuü]n))?\s+(yap|çevir|olsun|getir|dönüştür|oluştur)/i;
 const GEZEGEN_ADI: Record<string, GezegenTur> = { dünya: 'dunya', mars: 'mars', jüpiter: 'jupiter', jupiter: 'jupiter', satürn: 'saturn', saturn: 'saturn', ay: 'ay', güneş: 'gunes' };
@@ -131,7 +141,10 @@ type WakeState = 'awake' | 'sleep' | 'attention' | 'waking';
 /** Açılış sekansı: 0 parlama · 0,3 halkalar · 1,2 kontroller · 2,2 paneller · 2,6 karşılama */
 type Phase = 'spark' | 'rings' | 'checks' | 'panels' | 'done';
 type WakeEvent = Extract<ServerEvent, { type: 'wake' }>;
+type GucOlayi = Extract<ServerEvent, { type: 'guc-durum' }>;
 const SEQ = { rings: 300, checks: 1200, panels: 2200, greet: 2600 };
+/** Uzaktan güçle uyanınca ekran panelinin ışığı gelsin diye atölye açılışından önceki bekleme */
+const EKRAN_ISINMA_MS = 1200;
 
 /** Sunucuyla aynı kural (İstanbul saati): karşılamayı önceden yüklemek için */
 function periodNow(): GreetingPeriod {
@@ -282,9 +295,22 @@ export default function App() {
   const [panelKey, setPanelKey] = useState(0);
   /** Spotify oynatıcı (Jarvis içinde) */
   const [muzik, setMuzik] = useState<MuzikInfo | null>(null);
+  /** Gündem Dedektifi kartları (null: kapalı) ve sesli özet kuyruğu (cümleler birbirini kesmesin) */
+  const [gundem, setGundem] = useState<GundemDurum | null>(null);
+  /** Kod Atölyesi (MOCK animasyon): n her açılışta değişir (bileşen baştan başlar) */
+  const [kodAtolyesi, setKodAtolyesi] = useState<{ n: number; ctx: AudioContext | null } | null>(null);
+  const kodAtolyesiRef = useRef(false);
+  const [yeniRozet, setYeniRozet] = useState(0);
+  const sesKuyrugu = useRef<Promise<void>>(Promise.resolve());
+  const anlatimNo = useRef(0); // Yalan Avcısı anlatımı: sırası gelmeden yenisi gelen anlatım cümlesi atlanır
   const muzikRef = useRef<MuzikKontrol | null>(null);
   /** Atölye açılışı: null kapalı; 0 karanlık + müzik, 1..4 yanan modül grupları */
   const [atolye, setAtolye] = useState<number | null>(null);
+  /** Uzaktan güçle kapatıldı: uyku ekranı tamamen siyah (nefes alan nokta yok) */
+  const [karanlik, setKaranlik] = useState(false);
+  /** Tablette güç komutunun durumu (kart) */
+  const [gucKart, setGucKart] = useState<{ eylem: 'ac' | 'kapat'; durum: GucOlayi['durum'] | 'gonderiliyor'; sureMs?: number; neden?: string; id?: string } | null>(null);
+  const gucKartZaman = useRef(0);
   const atolyeSnapRef = useRef<((t: number) => void) | null>(null);
   const atolyeIptalRef = useRef<(() => void) | null>(null);
   const [entering, setEntering] = useState(false);
@@ -429,7 +455,8 @@ export default function App() {
     return p;
   };
 
-  const enterSleep = () => {
+  const enterSleep = (tamKaranlik = false) => {
+    setKaranlik(tamKaranlik);
     stopPlayback();
     recRef.current?.stop();
     commandRef.current?.cancel();
@@ -487,6 +514,10 @@ export default function App() {
 
   /** Sunucunun verdiği anda (at) açılış sekansı; tüm cihazlar aynı anda. */
   const runWake = (e: WakeEvent) => {
+    // Uzaktan güç: uyanış yalnızca hedef cihazda oynar (tablet komutu verir, sekans masaüstünde)
+    if (e.hedef && e.hedef !== device) return;
+    if (e.gucId) gucOnayla(e.gucId);
+    if (e.via !== 'uzaktan') setKaranlik(false); // uzaktan: siyah ekran, açılış başlayınca kalkar
     const isGreeter = e.greeter === device;
     const asleep = wstateRef.current !== 'awake';
     if (wstateRef.current === 'waking') return; // aynı uyanış ikinci kez gelmez ama emniyet
@@ -506,6 +537,18 @@ export default function App() {
       // Atölye açılışı: yalnız karşılayan cihazda (müzik ve karşılama orada çalar); diğer cihazlar klasik açılır
       if (asleep && isGreeter && wakeRef.current?.stil === 'atolye') {
         audioOk.then(ok => { if (!ok) setSoundHint(true); });
+        // Uzaktan güç: ekran az önce uyandı; panel ışığı gelene kadar siyah kal, sonra açılış (yoksa ilk aşamalar karanlıkta geçer)
+        if (e.via === 'uzaktan') {
+          const basla = () => { if (wstateRef.current === 'waking') return; atolyeBaslat(e); };
+          const isinma = () => seqTimers.current.push(preciseTimeout(basla, EKRAN_ISINMA_MS));
+          if (document.visibilityState === 'visible') isinma();
+          else {
+            const gor = () => { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', gor); isinma(); };
+            document.addEventListener('visibilitychange', gor);
+            seqTimers.current.push(preciseTimeout(() => { document.removeEventListener('visibilitychange', gor); basla(); }, 3000));
+          }
+          return;
+        }
         atolyeBaslat(e);
         return;
       }
@@ -550,6 +593,42 @@ export default function App() {
     cancelWakeRef.current = cancel;
   };
 
+  // =================================================================== Uzaktan Güç
+  /** Masaüstü: uyanış olayını sayfa görünürken aldığını kanıtlar (görünür değilse 4 sn'ye kadar bekler) */
+  const gucOnayla = (id: string) => {
+    const t0 = performance.now();
+    const gonder = () => { console.info(`[guc] onay gönderildi · ${Math.round(performance.now() - t0)} ms · ${document.visibilityState}`); postGucOnay(id); };
+    console.info(`[guc] uyanış alındı · ${document.visibilityState} · odak ${document.hasFocus()}`);
+    // Uyanınca fare imleci gizli (hareket edince geri gelir)
+    document.body.classList.add('imlec-gizli');
+    const goster = () => { document.body.classList.remove('imlec-gizli'); window.removeEventListener('mousemove', goster); };
+    window.setTimeout(() => window.addEventListener('mousemove', goster), 800);
+    if (document.visibilityState === 'visible') return gonder();
+    const gor = () => { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', gor); gonder(); } };
+    document.addEventListener('visibilitychange', gor);
+    window.setTimeout(() => document.removeEventListener('visibilitychange', gor), 4000);
+  };
+  /** Tablet: sunucudan gelen güç durumu karta yazılır */
+  const gucDurumGeldi = (e: GucOlayi) => {
+    setGucKart(k => (k && k.id && k.id !== e.id ? k : { eylem: e.eylem, durum: e.durum, sureMs: e.sureMs, neden: e.neden, id: e.id }));
+    window.clearTimeout(gucKartZaman.current);
+    if (e.durum === 'acildi' || e.durum === 'kapatildi') gucKartZaman.current = window.setTimeout(() => setGucKart(null), 5000);
+    if (e.durum === 'yanit-yok' || e.durum === 'hata') gucKartZaman.current = window.setTimeout(() => setGucKart(null), 12000);
+  };
+  /** Tablet: komut duyuldu → kısa sözlü onay + istek */
+  const gucKomutuUygula = async (eylem: 'ac' | 'kapat') => {
+    window.clearTimeout(gucKartZaman.current);
+    setGucKart({ eylem, durum: 'gonderiliyor' });
+    const soz = speakLine(eylem === 'ac' ? 'Açıyorum efendim.' : 'Bekleme moduna alıyorum efendim.');
+    // Kapatırken cümlenin ardından kapanış sesi (HUD söner); komutu veren cihazda çalar
+    if (eylem === 'kapat') void soz.then(() => voice.hazirla()).then(ctx => (ctx ? kapanisCal(ctx) : undefined)).catch(() => {});
+    const r = await postGuc(eylem, device).catch(e => ({ ok: false, error: (e as Error).message, id: undefined }));
+    if (!r.ok) {
+      setGucKart({ eylem, durum: 'hata', neden: r.error, id: r.id });
+      gucKartZaman.current = window.setTimeout(() => setGucKart(null), 12000);
+    } else setGucKart(k => (k?.id ? k : { eylem, durum: eylem === 'ac' ? 'uyandiriliyor' : 'kapatiliyor', id: r.id }));
+  };
+
   /**
    * Atölye açılışı: ekran karanlık, özgün müzik başlar; her şıklatmada (alkış algılayıcısının tek vuruşu) bir modül
    * grubu yanar. Şıklatma duyulmazsa OTO_MS (2 sn) sonra kendisi geçer; Boşluk/Enter/→ ya da ekrana dokunmak da geçirir.
@@ -557,18 +636,30 @@ export default function App() {
    */
   const atolyeBaslat = (e: WakeEvent) => {
     const OTO_MS = 2000, ARA_MS = 450;
+    setKaranlik(false);
     stopPlayback();
     setChecks(null);
     setIntroAt(null);
     setPhase('panels');
     setWstate('waking');
     setAtolye(0);
-    const ctx = voice.context;
-    const muzik = ctx && ctx.state === 'running' ? new AtolyeMuzik(ctx) : null;
-    muzik?.basla();
     const t0 = performance.now();
     let asama = 0, son = performance.now(), bitti = false;
     let oto = 0;
+    // Müzik: ses bağlamı çalışıyorsa hemen. Askıdaysa ya da hiç açılmamışsa (sayfa yeniden yüklendi, kimse tıklamadı;
+    // uzaktan açılışta olağan) önce sürdürülür/açılır, müzik o an başlar ve kaldığı aşamadan devam eder.
+    let muzik: AtolyeMuzik | null = null;
+    const muzikBaslat = (ctx: AudioContext | null, nasil: string) => {
+      if (bitti || muzik) return;
+      if (!ctx) { console.warn(`[atölye] müzik çalamadı · ${nasil}`); metric('atölye müziği', performance.now() - t0, `ÇALMADI · ${nasil}`); return; }
+      muzik = new AtolyeMuzik(ctx);
+      muzik.basla();
+      if (asama) muzik.asamaGec(asama);
+      metric('atölye müziği', performance.now() - t0, nasil);
+    };
+    const ilkBaglam = voice.context;
+    if (ilkBaglam?.state === 'running') muzikBaslat(ilkBaglam, 'hemen');
+    else void voice.hazirla().then(c => muzikBaslat(c, ilkBaglam ? `bağlam ${ilkBaglam.state} idi` : 'bağlam yoktu (sayfa yeniden yüklenmiş)'));
     // Müzik çalarken ortam seviyesi yükselir: şıklatma eşiğin altında kalmasın diye atölye boyunca hassasiyeti artır
     const algi = clapRef.current?.detector;
     const eskiHas = algi?.sens;
@@ -816,7 +907,37 @@ export default function App() {
           if (wstateRef.current === 'attention') setWstate('sleep');
           break;
         case 'wake': runWake(e); break;
-        case 'sleep': enterSleep(); break;
+        case 'sleep': if (!e.hedef || e.hedef === device) enterSleep(!!e.karanlik); break;
+        case 'guc-durum': if (e.kaynak === device) gucDurumGeldi(e); break;
+        case 'gundem': {
+          const benim = e.konusan === device;
+          // atlanabilir: anlatım cümlesi, sırası geldiğinde daha yenisi beklemedeyse söylenmez (ses görüntünün gerisinde kalmasın)
+          const soyle = (m?: string, atlanabilir = false) => {
+            if (!benim || !m) return;
+            const no = ++anlatimNo.current;
+            sesKuyrugu.current = sesKuyrugu.current.then(() => (atlanabilir && no < anlatimNo.current ? undefined : speakLine(m)));
+          };
+          if (benim && e.onyukle && voiceSel) for (const c of e.onyukle) voice.preload(c, voiceSel, undefined, undefined, true);
+          setGundem(g => {
+            const d: GundemDurum = g ?? { adim: e.adim, kartlar: [], mod: e.mod };
+            return {
+              ...d, adim: e.adim === 'anlatim' ? d.adim : e.adim, yol: e.yol ?? d.yol, mod: e.mod ?? d.mod,
+              metin: e.adim === 'kart' ? d.metin : e.adim === 'bitti' ? 'bitti' : e.metin ?? d.metin,
+              basliklar: e.basliklar ?? d.basliklar,
+              kartlar: e.kart ? [...d.kartlar, e.kart] : e.adim === 'basladi' ? [] : d.kartlar,
+              ozet: e.ozet ?? (e.adim === 'basladi' ? undefined : d.ozet),
+            };
+          });
+          if (e.adim === 'anlatim') soyle(e.metin, true);
+          if (e.adim === 'kart') soyle(e.kart?.sesli_ozet);
+          if (e.adim === 'bitti') soyle(e.ozet);
+          if (e.adim === 'giris-gerekli' || e.adim === 'hata') soyle(e.metin);
+          break;
+        }
+        case 'ekran-dogrula':
+          if (e.konusan === device && e.durum === 'bitti' && e.ozet) void speakLine(e.ozet);
+          if (e.konusan === device && e.durum === 'hata' && e.ozet) void speakLine(`Ekranı inceleyemedim efendim. ${e.ozet}`);
+          break;
         case 'settings':
           setWake(e.wake);
           if (e.ui) setUi(e.ui);
@@ -880,6 +1001,40 @@ export default function App() {
     if (!t && !image) return;
     if (!image && EL_CLOSE.test(t)) { setInput(''); setInterim(''); setCore('idle'); closeHands(); return; }
     if (!image && EL_OPEN.test(t)) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); setHands(h => h ?? 'kamera'); return; }
+    // Uzaktan güç (açıksa, her cihazdan ve her yoldan: Konuş düğmesi, yazı): "bilgisayarı kapat / aç" modele gitmez
+    if (!image && wakeRef.current?.uzaktanGuc?.acik) {
+      const g = gucKomutu(t);
+      if (g) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); void gucKomutuUygula(g); return; }
+    }
+    // Kod Atölyesi ("kendine yalan haber dedektörü ekle"): modele gitmez, animasyonu başlatır (MOCK)
+    if (!image && dedektorKurKomutu(t)) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      void kodAtolyesiBaslat();
+      return;
+    }
+    // Yalan Avcısı ("X'te yayılan yalanları bul"): modele gitmez
+    if (!image && viralKomutu(t)) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      setGundem({ adim: 'basladi', metin: 'başlıyor…', kartlar: [], mod: 'viral' });
+      void speakLine("X'te yayılan yalanları arıyorum efendim.");
+      postGundem('basla', device, 'viral').then(r => { if (!r.ok) { setGundem(null); void speakLine(`Yalan avı başlamadı efendim: ${r.error}`); } });
+      return;
+    }
+    // Gündem Dedektifi ("Twitter'da gündemde ne var, hangisi doğru bak"): modele gitmez
+    if (!image && gundemKomutu(t)) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      setGundem({ adim: 'basladi', metin: 'başlıyor…', kartlar: [] });
+      void speakLine("Twitter'da gündeme bakıyorum efendim.");
+      postGundem('basla', device).then(r => { if (!r.ok) { setGundem(null); void speakLine(`Gündem Dedektifi başlamadı efendim: ${r.error}`); } });
+      return;
+    }
+    // Ekran doğrulama ("ekrandaki haberler doğru mu?"): modele gitmez; sonucu sunucu olayıyla gelir ve söylenir
+    if (!image && ekranKomutu(t)) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      void speakLine('Ekrana bakıyorum efendim.');
+      postEkranDogrula(device).then(r => { if (!r.ok) void speakLine(`Ekranı inceleyemedim efendim: ${r.error}`); });
+      return;
+    }
     // Müzik (Spotify oynatıcısı açıkken, modele gitmeden): "müziği kapat/durdur", "müziğe devam"
     if (!image && muzikRef.current) {
       const m = t.toLocaleLowerCase('tr');
@@ -1107,14 +1262,55 @@ export default function App() {
     if (!recorderSupported() || !serverStt) return startWebSpeech();
     setInterim('');
     setCore('listening');
+    // Hazır komutlar (uzaktan güç): kayıt sürerken tarayıcının ses tanıması "bilgisayarımı kapat/aç"ı duyar duymaz
+    // uygular; sunucudaki yazıya çevirme (~2 sn) beklenmez. Tanıma yoksa ya da eşleşmezse normal yol devam eder.
+    let hizli: 'ac' | 'kapat' | null = null;
+    const hizliKontrol = (t: string) => {
+        const g = gucKomutu(t);
+        if (!g || hizli) return;
+        hizli = g;
+        console.info(`[guc] hızlı algı: "${t}" → ${g}`);
+        try { hizliTanima?.stop(); } catch { /* */ }
+        recRef.current?.stop();
+        setInterim('');
+        setCore('idle');
+        void gucKomutuUygula(g);
+    };
+    const hizliTanima = wakeRef.current?.uzaktanGuc?.acik ? createRecognizer({ onInterim: hizliKontrol, onFinal: hizliKontrol, onEnd: () => {}, onError: () => {} }) : null;
+    try { hizliTanima?.start(); } catch { /* başka tanıma sürüyor */ }
+    // Erken yazıya çevirme: konuşma 0,5 sn susunca o ana kadarki kayıt hemen sunucuya gider (tam sessizlik 1,4 sn
+    // beklenmez). Kayıt bitince yeni konuşma olmadıysa bu sonuç kullanılır; güç komutuysa kayıt beklenmeden uygulanır.
+    let erken: { p: Promise<string>; t0: number } | null = null;
+    const kayitT0 = performance.now();
     try {
+      // Dokunuşla açılan ses bağlamını kullan (unlock onu sürdürüyor): ayrı açılan bağlam telefonda askıda doğup
+      // sessizlik algısını kör ediyordu, kayıt her seferinde 6 sn sürüyordu
       recRef.current = await startRecording({
-        onStop: async blob => {
+        ctx: voice.context ?? undefined,
+        onSessizlik: parca => {
+          const p = stt(parca);
+          const bu = { p, t0: performance.now() };
+          erken = bu;
+          p.then(t => {
+            if (erken !== bu || hizli || !wakeRef.current?.uzaktanGuc?.acik) return;
+            const g = gucKomutu(t);
+            if (!g) return;
+            metric('güç komutu (erken yazı)', performance.now() - bu.t0, `"${t.slice(0, 40)}"`);
+            hizliKontrol(t);
+          }).catch(() => {});
+        },
+        onStop: async (blob, bilgi) => {
           recRef.current = null;
+          try { hizliTanima?.stop(); } catch { /* */ }
+          if (hizli) return; // komut zaten uygulandı
           if (!blob) { setCore(c => (c === 'listening' ? 'idle' : c)); return; }
           setInterim('anlıyorum…');
           try {
-            const text = await stt(blob);
+            const e = bilgi?.erkenGecerli ? erken : null;
+            const tStop = performance.now();
+            const text = e ? await e.p.catch(() => stt(blob)) : await stt(blob);
+            metric('ses → yazı', performance.now() - tStop, `${e ? 'erken kayıt' : 'tam kayıt'} · kayıt ${Math.round(tStop - kayitT0)} ms`);
+            if (hizli) return;
             setInterim('');
             if (text) submit(text);
             else { setCore('idle'); flash('Sizi duyamadım efendim.'); }
@@ -1157,6 +1353,31 @@ export default function App() {
       }, delay);
     });
   };
+
+  // ---- Kod Atölyesi (MOCK): holografik editör animasyonu → bitince "YENİ" rozeti ve "Dedektör hazır efendim."
+  const kodAtolyesiBaslat = async () => {
+    if (kodAtolyesiRef.current) return;
+    kodAtolyesiRef.current = true;
+    const ctx = await voice.hazirla().catch(() => null); // klavye sesi için (sesli komutta kullanıcı hareketi yok)
+    setYeniRozet(0);
+    setKodAtolyesi({ n: Date.now(), ctx });
+    void speakLine(KOD_ATOLYESI.baslangicSozu);
+  };
+  const kodAtolyesiBitti = () => {
+    kodAtolyesiRef.current = false;
+    setKodAtolyesi(null);
+    const n = Date.now();
+    setYeniRozet(n);
+    setTimeout(() => setYeniRozet(v => (v === n ? 0 : v)), KOD_ATOLYESI.rozetMs);
+    void speakLine(KOD_ATOLYESI.bitisSozu);
+  };
+  // Cümlelerin sesi açılışta hazırlansın (beklemeden çalsın); ?atolye=1 ise ses hazır olunca başla
+  const kodAtolyesiParam = useRef(KOD_ATOLYESI_PARAM);
+  useEffect(() => {
+    if (!voiceSel) return;
+    for (const c of [KOD_ATOLYESI.baslangicSozu, KOD_ATOLYESI.bitisSozu]) voice.preload(c, voiceSel, undefined, undefined, true);
+    if (kodAtolyesiParam.current) { kodAtolyesiParam.current = false; setTimeout(() => void kodAtolyesiBaslat(), 900); }
+  }, [voiceSel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Takipteki haberde gelişme: bant çıkınca Jarvis söyler
   const gelismeN = gelisme?.n ?? 0;
@@ -1256,6 +1477,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { if (videoRef.current) setVideo(null); else stopPlayback(); return; }
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'KeyY' && e.shiftKey && !e.repeat) { voice.unlock(); void kodAtolyesiBaslat(); return; }
       if (e.code === 'KeyW' && !e.repeat) { postWake('test (W)'); return; }
       if (e.code === 'KeyS' && !e.repeat) { voice.unlock(); postSleep(); return; }
       if (e.code === 'KeyH' && !e.repeat && !gokRef.current) { toggleHands(); return; }
@@ -1377,6 +1599,42 @@ export default function App() {
     })();
     return () => { alive = false; commandRef.current?.cancel(); stream?.getTracks().forEach(t => t.stop()); };
   }, [voiceLoop, audioReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Uzaktan güç: onay cümlelerinin sesi önceden hazır (komutta anında çalsın)
+  useEffect(() => {
+    if (!wake?.uzaktanGuc?.acik || !voiceSel) return;
+    for (const t of ['Açıyorum efendim.', 'Bekleme moduna alıyorum efendim.']) voice.preload(t, voiceSel, undefined, undefined, true);
+  }, [wake?.uzaktanGuc?.acik, voiceSel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Uzaktan güç: dinleyen cihaz (tablet) "bilgisayarı aç / kapat" komutlarını sürekli dinler ----
+  const gucDinle = !!wake?.uzaktanGuc?.acik && device === wake.uzaktanGuc.dinleyen && core === 'idle' && wstate === 'awake' && !ultron && !voiceLoop && !hands && !toplanti;
+  useEffect(() => {
+    if (!gucDinle) return;
+    const ctx = voice.context;
+    if (!ctx || ctx.state !== 'running') return;
+    let alive = true;
+    let stream: MediaStream | null = null;
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch {
+        flash('Uzaktan güç: mikrofon açılamadı (izin verin).');
+        return;
+      }
+      while (alive) {
+        const cmd = listenForCommand({ ms: 8000, strict: false, ctx, stream: stream!, eslesme: t => gucKomutu(t) !== null });
+        commandRef.current = cmd;
+        const r = await cmd.result;
+        if (commandRef.current === cmd) commandRef.current = null;
+        if (!alive) break;
+        const eylem = r.matched ? gucKomutu(r.heard) : null;
+        if (r.heard) console.info(`[guc] duyulan: "${r.heard}" · ${eylem ?? 'komut değil'}`);
+        if (eylem) { await gucKomutuUygula(eylem); await new Promise(res => setTimeout(res, 2500)); }
+        await new Promise(res => setTimeout(res, 250));
+      }
+    })();
+    return () => { alive = false; commandRef.current?.cancel(); stream?.getTracks().forEach(t => t.stop()); };
+  }, [gucDinle, audioReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveWake = (patch: Partial<WakeConfig>) => {
     saveSettings({ wake: patch }).catch(e => flash(e.message));
@@ -1809,6 +2067,9 @@ export default function App() {
       )}
 
       <AnimatePresence>{video && <VideoPanel key={video.id} video={video} onClose={closeVideo} />}</AnimatePresence>
+      {gundem && <GundemPanel d={gundem} onClose={() => setGundem(null)} onDurdur={() => void postGundem('durdur', device)} />}
+      {kodAtolyesi && <KodAtolyesi key={kodAtolyesi.n} kose={!!hands} ctx={kodAtolyesi.ctx} onBitti={kodAtolyesiBitti} />}
+      {yeniRozet > 0 && <YeniRozet key={yeniRozet} kose={!!hands} />}
       <AnimatePresence>{muzik && <MuzikPanel key={muzik.kaynak + muzik.tur + muzik.id} ref={muzikRef} muzik={muzik} onClose={closeMuzik} />}</AnimatePresence>
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
@@ -1816,7 +2077,20 @@ export default function App() {
       {atolye === 0 && <div className="atolye-nokta" />}
       {atolye != null && atolye > 0 && <div key={'af' + atolye} className="atolye-flas" />}
 
-      {showSleep && (
+      {showSleep && karanlik && <div className="uyku-karanlik" />}
+      {gucKart && (
+        <div className={'guc-kart ' + gucKart.durum} role="status">
+          <b>MASAÜSTÜ</b>
+          <span>{gucKart.durum === 'gonderiliyor' ? (gucKart.eylem === 'ac' ? 'UYANDIRILIYOR…' : 'KAPATILIYOR…')
+            : gucKart.durum === 'uyandiriliyor' ? 'UYANDIRILIYOR…'
+            : gucKart.durum === 'acildi' ? `AÇILDI ✓ (${((gucKart.sureMs ?? 0) / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} sn)`
+            : gucKart.durum === 'kapatiliyor' ? 'BEKLEME MODUNA ALINIYOR…'
+            : gucKart.durum === 'kapatildi' ? 'BEKLEME MODUNDA ✓'
+            : gucKart.durum === 'yanit-yok' ? 'Masaüstü cevap vermedi' : 'Komut uygulanamadı'}</span>
+          {gucKart.neden && <em>{gucKart.neden}</em>}
+        </div>
+      )}
+      {showSleep && !karanlik && (
         <SleepLayer
           mode={wstate === 'waking' ? 'waking' : wstate === 'attention' ? 'attention' : 'sleep'}
           heard={heardLive}

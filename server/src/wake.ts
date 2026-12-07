@@ -28,6 +28,8 @@ export interface WakeConfig {
   /** İşlem olmazsa kaç dakikada uykuya geçsin (0 = kapalı) */
   idleMinutes: number;
   stil: WakeStyle;
+  /** Uzaktan güç: dinleyen cihaz (tablet) sesle hedefin (masaüstü) ekranını kapatır/açar */
+  uzaktanGuc: { acik: boolean; dinleyen: Device; hedef: Device };
 }
 
 export const DEFAULT_WAKE: WakeConfig = {
@@ -43,6 +45,7 @@ export const DEFAULT_WAKE: WakeConfig = {
   sabahOzeti: false,
   idleMinutes: 5,
   stil: 'klasik',
+  uzaktanGuc: { acik: false, dinleyen: 'tablet', hedef: 'masaustu' },
 };
 
 const DEVICES: Device[] = ['masaustu', 'tablet', 'telefon'];
@@ -73,6 +76,14 @@ export function mergeWake(prev: WakeConfig, p: any): WakeConfig {
     sabahOzeti: typeof p.sabahOzeti === 'boolean' ? p.sabahOzeti : prev.sabahOzeti ?? false,
     idleMinutes: 'idleMinutes' in p ? Math.round(clamp(p.idleMinutes, 0, 120, prev.idleMinutes)) : prev.idleMinutes,
     stil: p.stil === 'atolye' || p.stil === 'klasik' ? p.stil : prev.stil ?? 'klasik',
+    uzaktanGuc: (() => {
+      const o = prev.uzaktanGuc ?? DEFAULT_WAKE.uzaktanGuc, g = p.uzaktanGuc ?? {};
+      return {
+        acik: typeof g.acik === 'boolean' ? g.acik : o.acik,
+        dinleyen: DEVICES.includes(g.dinleyen) ? g.dinleyen : o.dinleyen,
+        hedef: DEVICES.includes(g.hedef) ? g.hedef : o.hedef,
+      };
+    })(),
   };
 }
 

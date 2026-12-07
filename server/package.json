@@ -17,7 +17,9 @@
     "test:toplanti": "tsx src/toplanti-test.ts",
     "eval:toplanti": "tsx src/toplanti-eval.ts",
     "test:ultron": "tsx src/ultron-test.ts",
-    "ultron:kayit": "tsx src/ultron-kayit.ts"
+    "ultron:kayit": "tsx src/ultron-kayit.ts",
+    "test:guc": "tsx src/guc-gercek.ts",
+    "test:guc:birim": "tsx src/guc-test.ts"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +30,7 @@
     "imapflow": "2.9.1",
     "jpeg-js": "0.4.4",
     "jsqr": "1.4.0",
+    "playwright-core": "^1.65.2",
     "pngjs": "7.0.0",
     "postal-mime": "4.1.4",
     "rss-parser": "^3.13.0",

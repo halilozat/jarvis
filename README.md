@@ -283,8 +283,19 @@ Bitirmek için *"sohbeti bitir"* deyin ya da şeritteki ✕'e basın; 20 dakika 
 
 **Kamerasız deneme:** `?el=demo&kitaplik=1` arka plana raflarınızdaki kitaplardan oluşan prosedürel bir kitaplık çizer (sahte kamera akışı olarak, yani kırpma ve tarama gerçek yoldan geçer). Demo döngüsü (43 sn): tarama → okunamayan sırtlar (amber) → bölüm listeleriyle tamamlama (yeşil) → seç → tut → çek → kapak → aç → sayfa çevir → sesle not (kalem yazar) → "okundu listesine ekle" (kalem işaretler, damga) → 👍 özet → ✊ rafa koy. Demo rafı 6 bölüme ayrılmıştır (üç sütun, üst ve alt yarı). Kitaplığım: `?kitapligim=1`. Öneri çağırma: `?el=demo&kitaplik=1&oneri=` (taramadan sonra hedef kitap "JARVIS ÖNERİYOR" diye raftan çıkar; `&oneri=Körlük` gibi bir ad da verilebilir). Sentetik elsiz kitaplık demosu: `&eller=yok`. Demoda **J** kamerayı "kıpırdatır" (uyarıyı denemek için). Demo değişiklikleri sunucuya kaydedilmez.
 
-**Test:** `npm run test:kitap`. İnternet ve model gerekmez, gerçek kitaplığa dokunmaz. İki parça çalışır:
+**Arka kamerayla kullanım (ayna kapalı):** Kitaplığı rafa bakan bir kamerayla tarayıp elinizi kameranın yanından kadraja sokarak kitap seçebilirsiniz.
+1. **iPhone'u Süreklilik Kamerası olarak bağlayın:** iPhone ile Mac aynı Apple hesabında, Wi‑Fi ve Bluetooth açık olsun; iPhone'u yatay ve sabit, arka lens rafa bakacak şekilde bir tutucuya yerleştirin. macOS onu kamera listesine "iPhone … Kamerası" olarak ekler.
+2. **El Kontrolü'nde C ile seçin:** C kameralar arasında geçer; seçim bu cihazda hatırlanır.
+3. **Ayna:** Ön kamera aynalı gösterilir (elinizi sağa götürünce ekranda da sağa gider). Arka kamerada aynalamak sırt yazılarını ve el hareketini ters gösterir; bu yüzden adında "iPhone", "Continuity", "Süreklilik", "Back" ya da "Arka" geçen kamera **aynasız** başlar. **A** tuşu ya da **⚙ efektler → ↔ Ayna (bu kamera)** ile değiştirilir (ekranda "AYNA: KAPALI" görünür); ayar kameranın kimliğiyle saklanır. Kutular, sırt kırpıntıları, yüz kutuları, düzenleyici ve sayfa çevirme yönü (ekranda sola savur = sonraki) ayara uyar. Haber Modu'nda A kendi komutu olduğu için ayarı ⚙'den değiştirin.
+4. **Bu kamerayla yeniden tarayın:** Raf haritası aynalanmamış video koordinatında ve tarandığı kameranın kimliğiyle saklanır. El Kontrolü başka bir kamerayla açılırsa "Bu raf haritası başka kamerayla tarandı · KİTAPLIĞI YENİDEN TARA" uyarısı çıkar; "Jarvis, kitaplığımı tara" deyin.
+5. **Elin arkası kameraya dönük** (kameranın arkasından uzanan el): seçim, çimdik ve kendine çekme aynı jestlerle çalışır. Kendine çekme, elin kameraya yaklaşmasıdır (el büyür); kitap çok kolay ya da çok zor kopuyorsa **⚙ efektler → 🤏 Kendine çekme eşiği**nden %12–40 arası seçin (varsayılan %22).
+6. **Tarama sonuçları sırtların üstüne oturur:** Arka kamerayla (ayna kapalı) taramada görüntü modelinin yaklaşık kutuları, sunucuda o parçanın görüntüsündeki gerçek sırt kenarlarına (dikey çizgiler) ve raf/kitap üst kenarına (yatay çizgiler) oturtulur; kenar belirgin değilse kutu olduğu gibi kalır. Dikey karede (telefon) kare 2×3 parçaya bölünür (yatayda 3×2), parçalar kareye yakın kalır. Ön kamerada tarama eskisi gibi.
+7. **Telefonda:** Sırta dokunmak kitabı raftan çıkarır; açık kitapta ‹ önceki · 🔊 özet · sonraki › · ↩ rafa koy düğmeleri ve parmakla kaydırma vardır. Avuçla sayfa çevirmenin hız eşiği ekran boyutuyla ölçeklenir.
+- Kamerasız deneme: `?el=demo&kitaplik=1&ayna=0` kitaplık demosunu arka kamera gibi (aynasız) oynatır.
+
+**Test:** `npm run test:kitap`. İnternet ve model gerekmez, gerçek kitaplığa dokunmaz. Üç parça çalışır:
 - 46 sesli komut yazımı (açık kitap komutları ve kitap sohbeti);
+- ayna testleri (25): ayna açık ve kapalıyken video ↔ ekran dönüşümü ve tersi (farklı ekran/video oranları), kutunun ekrandaki yeri, düzenleyicide geri dönüşüm, sırt kırpma bölgesi ve çevrilmesi, savurma yönünün ekrana göre doğruluğu, kamera adına göre varsayılan ve `?ayna=` adresi;
 - `test:kitaplik` (23 test), sahte model cevaplarıyla: tarama (geçersiz JSON, taşan kutu, boş sonuç, parçaların birleştirilmesi, notlar, kayıtlı adların aday verilmesi ve tek sırta yerleşmesi, tahmini yerleştirme), bölüm fotoğrafı (raf ve sıra, okunamayanın sırası, aynı kitap iki kez girmez), tamamlama (yalnızca listedeki adlar, emin olunmayan atlanır, başka sırttaki kitap taşınmaz, kayıt notlarıyla taşınır), telefon kamerası (kayıtlılar tanınır, net okunan yeniler bir kez eklenir, bulanık ad eklenmez), kayıt geçmişi, ruh hali önerisi (yalnızca okunmamış kitaplardan, "Ad · Yazar" biçimi de eşleşir), tarz analizi (kitaplıkta olan ve Open Library'de bulunamayan öneri atılır) ve kitap sohbeti notu (kaldığı yer, notlar, spoiler kuralı).
 
 #### Uzay Modu 🪐
@@ -760,6 +771,88 @@ Komut gelmezse sessizce uykuya döner. Tek alkış, konuşma, müzik, kapı sesi
   - **Mac:** Terminalde `caffeinate -d` komutunu çalıştırın. Ekran açık kalır, Ctrl+C ile bırakılır.
   - **iPhone/iPad:** *Ayarlar → Ekran ve Parlaklık → Otomatik Kilit: Asla* yapın ya da çekimde *Rehberli Erişim* kullanın.
 - **iPhone ses kilidi:** iOS sesi ancak bir dokunuştan sonra çalar. Uykuya ekrana dokunarak (ya da Ayarlar'daki düğmeyle) girerseniz ses hazır olur. Ses kilitliyse açılış sekansı sessiz oynar, "Sesi açmak için ekrana dokunun" yazar ve ilk dokunuşta karşılama çalar.
+
+
+### Ekrandaki gönderileri doğrulama ("ekrandaki haberler doğru mu?")
+
+X, Instagram, bir haber sitesi ya da WhatsApp Web açıkken **"Jarvis, ekrandaki haberler doğru mu?"** deyin (ya da Mac'te **⌥⌘J**). Jarvis ekranı okur, gönderileri ayırır, her haber iddiasını kaynaklarda arar ve her gönderinin yanına ekranın üstünde bir etiket koyar: **✓ KAYNAKLAR DOĞRULUYOR** · **✗ YANLIŞ** · **⚠ YANILTICI** · **? KANIT BULUNAMADI**. Görüş, şaka, reklam ve kişisel paylaşımlar etiketlenmez. Ardından kısa bir sesli özet verir ("4 haber iddiasına baktım efendim: 1 tanesi yanlış…").
+
+- **Nasıl karar verir:** Kanıt Teyit ve Malumatfuruş'ta arama, son doğrulama yazıları ve Google Haberler'den gelir. Model yalnızca bu kanıt başlıklarına bakarak hüküm önerir; hükmü kod süzer: **yanlış/yanıltıcı** yalnızca bir doğrulama kuruluşunun yazısına dayanıyorsa, **doğru** en az iki farklı haber kaynağı ya da bir doğrulama yazısı destekliyorsa verilir; gerisi "kanıt bulunamadı". Etiketin altında kaynak adları yazar. Etiket gönderiye verilir, kişiye değil.
+- **Gizlilik:** Ekran görüntüsü yalnızca siz istediğinizde alınır (sürekli kayıt yok) ve yalnızca görüntü modeline gider; diske yazılmaz. Kaydırınca ya da tıklayınca etiketler kalkar.
+- **Kurulum (Mac):** `mac/ekran/derle.sh` → `~/Applications/Jarvis Ekran.app`. İlk açılışta **Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Ses Kaydı → Jarvis Ekran**'a izin verin ve uygulamayı yeniden açın (menü çubuğunda ◎). Uygulama yalnızca `127.0.0.1:8799`'u dinler ve kendi anahtarıyla konuşur (`~/Library/Application Support/JarvisEkran/anahtar`); ⌥⌘J ile Jarvis'e yalnızca ekran doğrulamasını başlatabilir. Giriş öğelerine ekleyin, açılışta başlasın.
+- **Hangi ekran:** imlecin bulunduğu ekran. Komutu telefondan ya da tabletten de verebilirsiniz; Mac'te imleç hangi ekrandaysa o okunur, sonucu komutu veren cihaz söyler.
+- **Sınırlar:** Bir ekranın analizi ~10–20 sn sürer. Çok taze iddialar için henüz doğrulama yazısı olmayabilir: o zaman dürüstçe "kanıt bulunamadı" der. Görselin eski olup olmadığını yalnızca haber metinleri anlatıyorsa yakalar.
+- **Test:** `npm run test:ekran` (gönderi ayıklama, hüküm kuralları, etiketler, sesli özet, sahte ekranla uçtan uca akış ve komut tanıma).
+
+### Gündem Dedektifi ("Twitter'da gündemde ne var, hangisi doğru?")
+
+**"Jarvis, Twitter'da gündemde ne var, hangisi doğru bak"** deyin (ya da "gündemdeki tweetleri getir", "gündem dedektifi", "gündemi kontrol et"). Jarvis açık Chrome'unuzda yeni bir pencere açar, X'in **Gündem** sekmesine gider ve başlıkları okur. Siyaset dışındaki ilk 4 başlığı seçer, her birine girip öne çıkan 3 tweeti (görselleriyle) okur ve iddiayı kaynaklarda kontrol eder. Okuduğu öğe pencerede mavi bir çerçeveyle işaretlenir; kullanıcı adları ve profil fotoğrafları bulanıklaştırılır. Her başlık için ekrana bir kart gelir: **✅ Doğru · ❌ Yanlış · ⚠️ Yanıltıcı · ❓ Doğrulanamadı**. Kartta güven çubuğu, kısa açıklama, varsa görsel ipucu ve kaynak bağlantıları bulunur. Jarvis her kartın kısa özetini sesli okur ve sonunda "4 haberi kontrol ettim: 2 doğru, 1 yanıltıcı, 1 doğrulanamadı" der.
+
+- **Kurulum (varsayılan: mevcut Chrome):** Jarvis, X oturumunuzun açık olduğu Chrome'u kullanır.
+  - Chrome'da bir kez **Görünüm → Geliştirici → Apple Events'ten JavaScript'e izin ver**'i açın. İlk çalıştırmada macOS, Jarvis'i çalıştıran uygulamanın Chrome'u yönetmesi için **Otomasyon** izni sorar.
+  - Jarvis yalnızca kendi açtığı pencerede çalışır; diğer pencere ve sekmelerinize dokunmaz.
+  - Bu ayar açıkken Otomasyon izni verdiğiniz uygulamalar Chrome sekmelerinde kod çalıştırabilir. Kullanmadığınızda kapatabilirsiniz.
+- **Ayrı profil (isteğe bağlı):** `ayarlar.json`'da `"tarayici": "ayri"` yaparsanız Jarvis, Playwright ile kendi Chrome profilini (`~/.jarvis/x-profile`) açar. Kurulum için `cd server && npm install` yeterli; ayrı tarayıcı indirmez. İlk seferde o pencerede X'e bir kez giriş yaparsınız.
+- **Nasıl karar verir:**
+  - `server/.env`'de `ANTHROPIC_API_KEY` varsa: Claude web aramasıyla kontrol eder (başlık başına en fazla 5 arama; model `ANTHROPIC_MODEL`, varsayılan `claude-sonnet-5-5`).
+  - Yoksa: Jarvis kendi kanıt yolunu kullanır (Teyit, Malumatfuruş, son doğrulama yazıları, Google Haberler) ve model yalnızca bu kanıtlara bakarak hüküm verir.
+  - Her iki yolda da hükmü kod süzer. **Doğru** için en az iki farklı kaynak, **yanlış/yanıltıcı** için en az bir kaynak gerekir. Tweetin kendisi ve X bağlantıları kaynak sayılmaz. Kaynağı olmayan hüküm "doğrulanamadı"ya düşer.
+- **Ayarlar:** `server/src/gundem/ayarlar.json` (`tarayici` (`mevcut`/`ayri`), `kontrol_edilecek_baslik_sayisi`, `baslik_basina_tweet`, `siyasi_filtre`, `kullanici_adi_bulaniklastirma`, `bekleme_araligi_ms`, `pencere`, `profil_klasoru`). Siyasi filtre açıkken elenen başlıklar ekrana gelmez, yalnızca sunucu günlüğüne yazılır.
+- **Yalnızca okur:** Beğenme, retweet, yanıt, takip, DM, yer imi ve paylaşım düğmelerine tıklamak kodda yasaktır; form doldurmaz, şifre ya da kod girmez. Adımlar arasında 1,5–4 sn bekler.
+- **Hata durumları:** Oturum kapalıysa giriş sayfasını açık bırakıp söyler. X hata sayfası verirse 30 sn bekleyip bir kez yeniden dener. Sayfa yapısı değişip başlıklar ya da tweetler okunamazsa ekran görüntüsünden okur. İstediğiniz an paneldeki **■ durdur** ile durdurabilirsiniz.
+- **Uyarı:** Otomatik tarayıcı kullanımı X'in kullanım koşullarına takılabilir. Ara sıra ve kendi hesabınızla kullanın.
+- **Test:** `npm run test:ekran` (kart kuralları, siyasi filtre, doğrulama akışı, komut tanıma). Canlı kontrol listesi:
+  1. Sunucu açıkken komutu verin: mevcut Chrome'da yeni bir pencere açılmalı. Ayar kapalıysa Jarvis bunu söylemeli.
+  2. X oturumu kapalıysa giriş sayfası gelmeli ve Jarvis giriş istemeli.
+  3. Gündem sekmesi açılmalı; okunan başlık mavi çerçeveyle işaretlenmeli, kullanıcı adları bulanık olmalı.
+  4. Panelde 4 başlık "kontrol sırada" olarak görünmeli, kartlar sırayla gelmeli ve her kartın özeti sesli okunmalı.
+  5. Kart bağlantıları gerçek haber ya da doğrulama sayfalarına gitmeli (x.com olmamalı).
+  6. Sonda "N haberi kontrol ettim: …" özeti söylenmeli.
+  7. **■ durdur** akışı kesmeli.
+
+### Yalan Avcısı ("X'te yayılan yalanları bul")
+
+**"Jarvis, X'te yayılan yalanları bul"** deyin (ya da "viral yalanları göster", "yalan avına çık"). Jarvis şunları yapar:
+1. Teyit ve Malumatfuruş'un son 3 haftada çürüttüğü iddiaları alır; siyaset dışı olanlardan X'te viral olmaya en uygun adayları seçer.
+2. Her aday için doğrulama yazısını Chrome'da açar ve hükmü okur. Teyit'te sayfadaki etiketi, Malumatfuruş'ta yazının vardığı sonucu kullanır. Yalnızca **yanlış** ya da **yanıltıcı** olanlarla devam eder.
+3. X'te o iddiayı arar (Popüler) ve ilk 5 tweeti okur. Model yalnızca hangi tweetlerin iddiayı **yaydığını**, hangilerinin yalanladığını ayırır.
+4. Yayan tweetlerin üstüne **✗ YALAN** ya da **⚠ YANILTICI** damgası basar (altında "Teyit · 3 gün önce çürüttü"). Panele kart gelir; Jarvis "… yalan efendim. Teyit çürüttü, 2,6 milyon kişi gördü." der.
+5. 3 yalan bulunca durur: "3 yalan buldum efendim; toplam … görüntülenme."
+
+- **Hüküm Jarvis'in değil, doğrulama kuruluşunundur.** Kartta kaynak yazısının bağlantısı bulunur.
+- Kurulum Gündem Dedektifi'yle aynıdır (mevcut Chrome + "Apple Events'ten JavaScript'e izin ver"). Bir çalıştırma ~1,5–2 dk sürer.
+- **İpucu (çekim):** X'in dilini Türkçe yapın (Ayarlar → Erişilebilirlik, ekran ve diller → Diller). İngilizce arayüzde X tweetleri İngilizceye çevirebilir ve Chrome çeviri balonu açabilir.
+
+### Uzaktan Güç (tabletten "bilgisayarımı aç / kapat")
+
+Tabletteki Jarvis'e **"bilgisayarı kapat"** dediğinizde Mac'in ekranı gerçekten kararır (**Jarvis Bekleme Modu**); **"bilgisayarımı aç"** dediğinizde ekran gerçekten yanar, tarayıcı öne gelir ve Mac'te uyanış (atölye stili seçiliyse atölye açılışı) oynar. Animasyon, kayıt ya da zamanlayıcı yok: her şey tabletten giden komutla olur.
+
+**Nasıl çalışır:** Sistem uyumaz, yalnızca **ekran** uyur. Uzaktan güç açıkken sunucu `caffeinate -i -w <pid>` ile sistem uykusunu engeller (ekran uykusunu engellemez; sunucu kapanınca engel de kalkar). Ekran kapalıyken sunucu ve Mac'teki Jarvis sayfası çalışmaya devam eder ve komutu alır.
+- **Kapat:** Mac'teki Jarvis tamamen siyah uyku ekranına geçer (nokta dahil hiçbir şey kalmaz), 1 sn sonra `pmset displaysleepnow` ile ekran kapanır.
+- **Aç:** Kapak kontrolü (`ioreg`), `caffeinate -u -t 3` ile ekran uyanır, `open -a "<tarayıcı>"` ile Jarvis'in tarayıcısı öne gelir (`JARVIS_BROWSER`, varsayılan Google Chrome), uyanış yalnızca Mac'te oynar. Mac'teki sayfa uyanışı **görünürken** aldığında sunucuya onay gönderir; tablette "MASAÜSTÜ · AÇILDI ✓ (0,84 sn)" görünür. 4 sn içinde onay gelmezse "Masaüstü cevap vermedi" ve olası neden (kapak kapalı / sayfa kapalı / kilit ekranı) yazılır.
+- Komutlar sabit argümanlarla `execFile` ile çalışır; istemciden gelen hiçbir metin komuta girmez, `sudo` kullanılmaz. `/api/guc` erişim anahtarı ister ve dakikada en fazla 10 istek kabul eder.
+- SSE olayları kimliklidir: bağlantı koparsa sayfa 2 sn içinde yeniden bağlanır ve kaçırdığı uyanış/uyku olayını sunucudan tekrar alır.
+
+**Kapsam dışı (bilerek):** tam kapatma (shutdown) ve macOS **sistem uykusundan** uyandırma. Wake-on-LAN Wi‑Fi'daki Mac'te desteklenmez, kabloda da güvenilir değildir; üstelik uyuyan Mac'te Jarvis sunucusu da uyur, komutu alacak kimse kalmaz. Bu yüzden sistem hiç uyutulmaz.
+
+**Kurulum:**
+1. **Ayarlar → Uyanış → Uzaktan güç: Açık.** Dinleyen: Tablet, Hedef: Masaüstü (varsayılan). Bölümdeki **"Çekime hazır mı?"** listesi her koşulu ✓/✗ ve düzeltme önerisiyle gösterir.
+2. **MacBook'un kapağı açık kalmalı.** Kapak kapalıyken ekran uyandırılamaz.
+3. **Ekran koruyucu: Hiçbir zaman** (Sistem Ayarları → Kilit Ekranı → "Etkin değilken ekran koruyucuyu başlat"). Yoksa ekran kararmadan önce ekran koruyucu çıkar.
+4. **Kilit Ekranı → "Ekran koruyucu başladıktan veya ekran kapandıktan sonra parola iste":** "Hemen" seçiliyse ekran açılınca Jarvis yerine kilit ekranı gelir. Çekim süresine yetecek bir gecikme seçin (ör. 15 dakika). Güvenlik etkisi: bu süre içinde Mac'e fiziksel erişen biri parola sormadan masaüstünü görür; parolayı tamamen kapatmayın, çekimden sonra eski ayarınıza dönün.
+5. **Mac'teki Jarvis sekmesi tam ekran olsun** (Chrome: Görünüm → Tam Ekran, ⌃⌘F, ya da Uzaktan güç bölümündeki "Bu cihazda tam ekran"). Menü çubuğu ve Dock görünmez; uyanınca imleç gizlenir, fare hareket edince geri gelir.
+6. **Tablet** Jarvis'i HTTPS üzerinden açmalı (Tailscale / tünel; tarayıcılar mikrofonu yalnızca güvenli bağlantıda verir) ve mikrofon izni verilmeli. Tablette ekrana bir kez dokunun (ses kilidi açılsın); Jarvis boştayken komutları sürekli dinler.
+7. **Çekim için:** Rahatsız Etme açık, Mac şarja takılı.
+
+**Komutlar:** Aç: "bilgisayarımı aç", "bilgisayarı aç", "bilgisayarı açar mısın", "ekranı aç", "Jarvis bilgisayarı aç". Kapat: "bilgisayarı kapat", "bilgisayarımı kapat", "ekranı kapat", "bilgisayarı uyut", "bekleme moduna al". "Bilgisayarımı açtım", "bilgisayar açık mı", "bilgisayar açılmıyor", "kapatma", "kapattım" komut sayılmaz.
+
+**Test:** `npm run test:guc:birim` (ifade eşleştirme, komut seçimi, onay zaman aşımı, yeniden bağlanma) · `npm run test:guc` bu Mac'te gerçekten kapatıp açar (5 tur; `TUR=10` ile 10), başarı sayısını ve ortalama süreyi yazar. Hedef: 10 denemenin en az 9'u, komuttan ekranın yanmasına ≤ 1,5 sn.
+
+**Sorun giderme:**
+- *"Masaüstü cevap vermedi · sayfa bağlı değil":* Mac'te Jarvis sekmesi kapalı ya da ağ kopmuş. Sekmeyi açın; kontrol listesinde "Hedef bağlı" ✓ olmalı.
+- *"Ekran uyandı ama sayfa görünür değil":* Kilit ekranı ya da başka bir pencere önde. Parola gecikmesini (madde 4) ve tam ekranı (madde 5) kontrol edin; tarayıcı farklıysa `JARVIS_BROWSER` ayarlayın.
+- *Ekran kararmıyor:* Kontrol listesinde "macOS" ve "Sistem uykusu engelli" ✓ mi? Sunucu günlüğünde `[guc] kapat · ekran karartıldı` satırına bakın.
+- *Tablet komutu duymuyor:* Tablette Jarvis boşta (konuşmuyor/dinlemiyor) olmalı; mikrofon izni ve HTTPS gerekir. Günlükte `[guc] duyulan: "…"` satırları duyulanı gösterir.
 
 ### Ses
 

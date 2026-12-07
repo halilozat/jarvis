@@ -1,0 +1,112 @@
+/* Kod Atölyesi · holografik kod editörü (Mark 2 tarzı, cyan/amber). Tıklamaları geçirir: el takibini engellemez. */
+.kod-atolye {
+  --ka-cyan: #5ff2ff;
+  --ka-amber: #ffb547;
+  --ka-yesil: #2bd96b;
+  --ka-fs: 14px;
+  position: fixed; z-index: 95; pointer-events: none;
+  font-family: var(--mono, ui-monospace, Menlo, monospace); color: #cfefff;
+  animation: kaAc 420ms cubic-bezier(.2, .9, .3, 1) both;
+}
+.kod-atolye * { pointer-events: none; }
+.kod-atolye.tam {
+  inset: 0; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, rgba(10, 40, 60, .55), rgba(1, 6, 12, .94) 70%);
+}
+.kod-atolye.tam .ka-cerceve { width: min(1280px, 92vw); height: min(780px, 86vh); }
+.kod-atolye.kose { right: 1.6vw; bottom: 2.6vh; width: 35vw; height: 38vh; --ka-fs: 9.5px; }
+.kod-atolye.kose .ka-cerceve { width: 100%; height: 100%; }
+.kod-atolye.kapaniyor { animation: kaKapan 700ms ease-in forwards; }
+
+@keyframes kaAc { from { opacity: 0; transform: scaleY(.03); filter: brightness(2.4); } 60% { opacity: 1; } to { opacity: 1; transform: none; filter: none; } }
+@keyframes kaKapan { 0% { opacity: 1; filter: none; } 45% { filter: brightness(.35); } 100% { opacity: 0; filter: brightness(0); transform: scale(.985); } }
+
+.ka-cerceve {
+  position: relative; display: grid; overflow: hidden;
+  grid-template-columns: minmax(0, 22%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid rgba(95, 242, 255, .45);
+  background: linear-gradient(180deg, rgba(6, 22, 34, .9), rgba(3, 12, 20, .92));
+  box-shadow: 0 0 0 1px rgba(95, 242, 255, .08) inset, 0 0 40px rgba(95, 242, 255, .18), 0 0 120px rgba(95, 242, 255, .08);
+  clip-path: polygon(0 14px, 14px 0, calc(100% - 40px) 0, 100% 40px, 100% 100%, 40px 100%, 0 calc(100% - 40px));
+  font-size: var(--ka-fs);
+}
+/* tarama çizgileri + ince ızgara */
+.ka-cerceve::before {
+  content: ''; position: absolute; inset: 0; z-index: 3;
+  background: repeating-linear-gradient(0deg, rgba(95, 242, 255, .045) 0 1px, transparent 1px 3px);
+  mix-blend-mode: screen;
+}
+.ka-cerceve::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 18%; z-index: 3; top: -20%;
+  background: linear-gradient(180deg, transparent, rgba(95, 242, 255, .07), transparent);
+  animation: kaTarama 3.2s linear infinite;
+}
+@keyframes kaTarama { to { top: 110%; } }
+
+.ka-ust { grid-column: 1 / -1; padding: .9em 1.2em .7em; border-bottom: 1px solid rgba(95, 242, 255, .25); display: flex; flex-direction: column; gap: .55em; }
+.ka-baslik { letter-spacing: .18em; font-size: .86em; color: var(--ka-cyan); text-shadow: 0 0 8px rgba(95, 242, 255, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ka-cubuk { height: .42em; background: rgba(95, 242, 255, .1); border: 1px solid rgba(95, 242, 255, .25); }
+.ka-cubuk i { display: block; height: 100%; background: linear-gradient(90deg, var(--ka-cyan), var(--ka-amber)); box-shadow: 0 0 12px rgba(255, 181, 71, .7); transition: width 80ms linear; }
+
+.ka-agac { padding: 1em .9em; border-right: 1px solid rgba(95, 242, 255, .18); display: flex; flex-direction: column; gap: .45em; overflow: hidden; }
+.ka-kok { color: var(--ka-amber); letter-spacing: .06em; margin-bottom: .2em; white-space: nowrap; }
+.ka-dosya { color: rgba(207, 239, 255, .38); padding: .15em .4em .15em .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 2px solid transparent; transition: color .25s, background .25s; }
+.ka-ikon { display: inline-block; width: 1.3em; }
+.ka-dosya.simdi { color: #fff; background: linear-gradient(90deg, rgba(255, 181, 71, .16), transparent); border-left-color: var(--ka-amber); }
+.ka-dosya.simdi .ka-ikon { color: var(--ka-amber); animation: kaNabiz .8s ease-in-out infinite alternate; }
+.ka-dosya.tamam { color: rgba(207, 239, 255, .78); }
+.ka-dosya.tamam .ka-ikon { color: var(--ka-yesil); text-shadow: 0 0 8px rgba(43, 217, 107, .8); animation: kaTik .35s ease-out; }
+@keyframes kaNabiz { from { opacity: .45; } to { opacity: 1; } }
+@keyframes kaTik { from { transform: scale(2.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.ka-editor { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.ka-sekme { display: flex; align-items: baseline; gap: 1em; padding: .55em 1.1em; border-bottom: 1px solid rgba(95, 242, 255, .14); color: var(--ka-cyan); }
+.ka-sekme span { border-bottom: 1px solid var(--ka-cyan); padding-bottom: .2em; }
+.ka-sekme em { font-style: normal; font-size: .8em; color: rgba(255, 181, 71, .8); letter-spacing: .12em; text-transform: uppercase; }
+/* En yeni satır hep görünür: içerik alttan dolar */
+.ka-satirlar { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: .6em 0 .8em; }
+.ka-satir { display: grid; grid-template-columns: 3.6em minmax(0, 1fr); line-height: 1.55; white-space: pre; }
+.ka-satir code { font-family: inherit; overflow: hidden; text-overflow: clip; padding-right: 1em; }
+.ka-no { text-align: right; padding-right: 1.1em; color: rgba(95, 242, 255, .3); }
+.ka-satir.aktif { background: linear-gradient(90deg, rgba(95, 242, 255, .12), rgba(95, 242, 255, .02) 70%, transparent); box-shadow: inset 2px 0 0 var(--ka-cyan); }
+.ka-satir.aktif code { text-shadow: 0 0 10px rgba(95, 242, 255, .55); }
+.ka-satir.aktif .ka-no { color: var(--ka-cyan); }
+.ka-satir.atla { margin-top: .3em; }
+.ka-imlec { display: inline-block; width: .55em; height: 1.1em; vertical-align: text-bottom; margin-left: 1px; background: var(--ka-cyan); box-shadow: 0 0 8px var(--ka-cyan); animation: kaImlec 1s steps(1) infinite; }
+@keyframes kaImlec { 50% { opacity: 0; } }
+
+/* TypeScript renkleri */
+.ka-satir .an { color: var(--ka-amber); }
+.ka-satir .ti { color: #6fe3ff; }
+.ka-satir .fn { color: #a9d8ff; }
+.ka-satir .st { color: #7cf3c0; }
+.ka-satir .sa { color: #ffd27a; }
+.ka-satir .re { color: #ff9fb7; }
+.ka-satir .yo { color: rgba(140, 180, 200, .62); font-style: italic; }
+
+.ka-terminal { grid-column: 1 / -1; border-top: 1px solid rgba(95, 242, 255, .25); background: rgba(0, 6, 10, .65); padding: .6em 1.2em .8em; min-height: 7.4em; display: flex; flex-direction: column; justify-content: flex-end; gap: .15em; font-size: .92em; }
+.ka-komut { color: var(--ka-amber); }
+.ka-cikti { color: rgba(207, 239, 255, .85); animation: kaSatir .25s ease-out; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ka-cikti.ok { color: var(--ka-yesil); text-shadow: 0 0 6px rgba(43, 217, 107, .5); }
+.ka-cikti.etkin { color: var(--ka-cyan); }
+.ka-cikti.soluk { color: rgba(207, 239, 255, .45); }
+@keyframes kaSatir { from { opacity: 0; transform: translateX(-.6em); } to { opacity: 1; transform: none; } }
+
+/* Bitiş: yalan haber modülü "YENİ" rozetiyle 4 sn parlar */
+.ka-rozet {
+  position: fixed; z-index: 96; pointer-events: none;
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 14px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace); color: #e8f6ff;
+  border: 1px solid rgba(95, 242, 255, .6); background: rgba(4, 18, 28, .88);
+  clip-path: polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  animation: kaRozetGel .45s cubic-bezier(.2, 1.4, .4, 1) both, kaRozetParla 1s ease-in-out .45s 3 alternate;
+}
+.ka-rozet.tam { top: 88px; right: 28px; }
+.ka-rozet.kose { right: 1.6vw; bottom: 2.6vh; }
+.ka-rozet-ikon { color: #ffb547; font-size: 20px; text-shadow: 0 0 10px rgba(255, 181, 71, .8); }
+.ka-rozet-ad { display: flex; flex-direction: column; letter-spacing: .14em; font-size: 13px; color: #5ff2ff; }
+.ka-rozet-ad small { letter-spacing: .02em; font-size: 11px; color: rgba(207, 239, 255, .6); margin-top: 2px; }
+.ka-rozet b { font-weight: 600; font-size: 11px; letter-spacing: .16em; color: #04121c; background: #ffb547; padding: 3px 7px; box-shadow: 0 0 14px rgba(255, 181, 71, .9); }
+@keyframes kaRozetGel { from { opacity: 0; transform: translateY(-10px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes kaRozetParla { from { box-shadow: 0 0 10px rgba(95, 242, 255, .25); } to { box-shadow: 0 0 34px rgba(95, 242, 255, .75), 0 0 70px rgba(255, 181, 71, .25); } }

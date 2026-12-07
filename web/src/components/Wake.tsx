@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClapEvents, FrameStats } from '../lib/clap';
+import { getGucDurum, postGuc, type GucDurumu } from '../lib/api';
 import { DEVICE_LABEL, type Device, type GreetingPeriod, type Health, type WakeConfig, type WakeMode } from '../lib/types';
 
 // ---------------------------------------------------------------- Uyku katmanı
@@ -122,6 +123,7 @@ export function WakeSettings({ cfg, device, calibrating, onCalibrate, onSave, on
       <p className="muted small">
         Atölye: uyanınca ekran karanlık kalır ve açılış müziği başlar; her parmak şıklatmanda bir modül grubu yanar (reaktör, sol panel, sağ panel, küre ve alt çubuk), sonra Jarvis seni karşılar. Şıklatma duyulmazsa 2 sn sonra kendisi geçer; <kbd>Boşluk</kbd> ya da ekrana dokunmak da bir sonrakini açar.
       </p>
+      <UzaktanGuc cfg={cfg} device={device} onSave={onSave} />
       <label>Dinleyici cihaz (mikrofon yalnızca bunda açılır)</label>
       <div className="seg">
         {DEVICES.map(d => <button key={d} className={cfg.listener === d ? 'on' : ''} onClick={() => onSave({ listener: d })}>{DEVICE_LABEL[d]}</button>)}
@@ -274,5 +276,58 @@ function Calibration({ cfg, onSave, onLiveSens, onClose }: { cfg: WakeConfig; on
       <p className="muted small">Ritim açıkken çift alkış yerine öğrenilen ritim aranır (her aralık ±%20).</p>
       <button className="calib-open" onClick={onClose}>Kalibrasyonu kapat</button>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Ayarlar → Uyanış → Uzaktan güç
+
+/** Tabletten sesle masaüstünün ekranını kapat / aç: ayarlar ve "Çekime hazır mı?" kontrol listesi */
+function UzaktanGuc({ cfg, device, onSave }: { cfg: WakeConfig; device: Device; onSave(p: Partial<WakeConfig>): void }) {
+  const g = cfg.uzaktanGuc ?? { acik: false, dinleyen: 'tablet' as Device, hedef: 'masaustu' as Device };
+  const [d, setD] = useState<GucDurumu | null>(null);
+  const [hata, setHata] = useState('');
+  const yenile = () => getGucDurum().then(x => { setD(x); setHata(''); }).catch(e => setHata((e as Error).message));
+  useEffect(() => { yenile(); }, [g.acik, g.hedef, g.dinleyen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kaydet = (p: Partial<typeof g>) => onSave({ uzaktanGuc: { ...g, ...p } });
+  const dene = (eylem: 'ac' | 'kapat') => postGuc(eylem, device).then(r => { if (!r.ok) setHata(r.error || 'olmadı'); setTimeout(yenile, 4500); });
+  const satirlar: [boolean, string, string][] = d ? [
+    [d.destekli, 'macOS', d.neden || ''],
+    [d.acik, 'Uzaktan güç açık', 'Yukarıdan açın'],
+    [d.uykuEngeli, 'Sistem uykusu engelli (caffeinate)', 'Uzaktan güç açılınca sunucu başlatır'],
+    [!d.kapakKapali, 'MacBook kapağı açık', 'Kapak kapalıyken ekran uyandırılamaz'],
+    [d.ekranKoruyucuSn === 0, 'Ekran koruyucu: Hiçbir zaman', 'Sistem Ayarları → Kilit Ekranı → Ekran koruyucuyu başlat: Hiçbir zaman'],
+    [d.hedefBagli, `Hedef bağlı (${DEVICE_LABEL[d.hedef]})`, `${DEVICE_LABEL[d.hedef]} cihazında Jarvis açık kalmalı`],
+    [d.dinleyenBagli, `Dinleyen bağlı (${DEVICE_LABEL[d.dinleyen]})`, `${DEVICE_LABEL[d.dinleyen]} cihazında Jarvis açık, mikrofon izni verilmiş olmalı`],
+  ] : [];
+  return (
+    <>
+      <label>Uzaktan güç (tabletten “bilgisayarı aç / kapat”)</label>
+      <div className="seg">
+        <button className={g.acik ? 'on' : ''} onClick={() => kaydet({ acik: true })}>Açık</button>
+        <button className={!g.acik ? 'on' : ''} onClick={() => kaydet({ acik: false })}>Kapalı</button>
+      </div>
+      <p className="muted small">
+        Dinleyen cihaz “bilgisayarımı aç / kapat”, “ekranı aç / kapat”, “bekleme moduna al” cümlelerini sürekli dinler. Kapat: hedefin
+        ekranı gerçekten kararır (sistem açık kalır). Aç: ekran yanar, tarayıcı öne gelir ve uyanış (atölye) hedefte oynar.
+      </p>
+      <div className="seg">
+        {DEVICES.map(x => <button key={x} className={g.dinleyen === x ? 'on' : ''} onClick={() => kaydet({ dinleyen: x })}>Dinleyen: {DEVICE_LABEL[x]}</button>)}
+      </div>
+      <div className="seg">
+        {DEVICES.map(x => <button key={x} className={g.hedef === x ? 'on' : ''} onClick={() => kaydet({ hedef: x })}>Hedef: {DEVICE_LABEL[x]}</button>)}
+      </div>
+      <label>Çekime hazır mı?</label>
+      <ul className="guc-liste">
+        {satirlar.map(([ok, ad, oneri]) => <li key={ad} className={ok ? 'ok' : 'yok'}><b>{ok ? '✓' : '✗'}</b> {ad}{!ok && oneri ? <em> · {oneri}</em> : null}</li>)}
+        {d?.sonSureMs != null && <li className="ok"><b>⏱</b> Son açılış: {(d.sonSureMs / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} sn</li>}
+        {hata && <li className="yok"><b>✗</b> {hata}</li>}
+      </ul>
+      <div className="seg">
+        <button onClick={yenile}>Yenile</button>
+        <button onClick={() => dene('kapat')}>Dene: kapat</button>
+        <button onClick={() => dene('ac')}>Dene: aç</button>
+        {device === g.hedef && <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>Bu cihazda tam ekran</button>}
+      </div>
+    </>
   );
 }

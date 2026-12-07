@@ -28,7 +28,7 @@ export async function loadFaceDetector(): Promise<FaceDetector> {
   try { return await make('GPU'); } catch { return make('CPU'); }
 }
 
-/** Yüzler ekran pikselinde (ayna ve object-fit: cover hesaba katılır), büyükten küçüğe */
+/** Yüzler ekran pikselinde (ayna ayarı ve object-fit: cover hesaba katılır), büyükten küçüğe */
 export function detectFaces(det: FaceDetector, video: HTMLVideoElement, ts: number, W: number, H: number): FaceBox[] {
   const vw = video.videoWidth, vh = video.videoHeight;
   const map = makeMapper(vw, vh, W, H);

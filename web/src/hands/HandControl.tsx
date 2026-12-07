@@ -1,10 +1,10 @@
 // El Kontrolü: kamera görüntüsü üstünde el takibi, büyü efektleri ve jestle Jarvis kontrolü.
-// Tuşlar: Esc kapat · L arayüzü gizle/göster (temiz çekim) · D iskelet · M ses · C kamera değiştir · F yüz kilidi · K kitaplık ayarı
+// Tuşlar: Esc kapat · L arayüzü gizle/göster (temiz çekim) · D iskelet · M ses · C kamera değiştir · A ayna (bu kamera) · F yüz kilidi · K kitaplık ayarı
 // U uzay modu · N haber modu · B arka plan (tam uzay / oda) · G laboratuvar ↔ gösteri · T temiz çekim (yalnızca sonuçlar)
 // Haber modunda: ←/→ haber · ↑/↓ kategori · Enter detay · K karşılaştır · W dünya basını · / ara · I iddia kontrolü · S sorular · O sabah özeti · ⌫ geri
 // Laboratuvarda: Z yakınlaş/uzaklaş · Y yaşanabilir bölge · Boşluk zamanı durdur
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Controller, KONTROLLER, type Kontrol, type Status } from './controller';
 import { Fx } from './fx';
 import { GESTURE_LABEL } from './gestures';
@@ -15,8 +15,9 @@ import { FaceHud, demoFace, detectFaces, loadFaceDetector, type FaceBox } from '
 import type { FaceDetector } from '@mediapipe/tasks-vision';
 import { Library, loadCover, thumbOf, type KalemKaydi } from './library';
 import LibraryEditor from './LibraryEditor';
-import { DEMO_BOLUM_ALANLARI, DEMO_TARGET, buildDemoShelf, demoStream, demoTahmin, demoTarama } from './shelfDemo';
+import { DEMO_TARGET, buildDemoShelf, demoBolumAlanlari, demoStream, demoTahmin, demoTarama } from './shelfDemo';
 import { AYAR_LISTESI, loadAyar, saveAyar, type ElAyar } from './settings';
+import { ayna, aynaAdres, aynaOku, aynaYaz } from './ayna';
 import { GEZEGENLER, type GezegenTur } from './fx';
 import { completeSection, fillBook, getLibrary, placeEstimated, saveLibrary, scanLibrary, shelfRegion, tileFrame, type Bolum, type Kitap, type Kitaplik, type Kutu } from '../lib/library';
 import { SpaceBrain } from './space/brain';
@@ -190,10 +191,11 @@ export default function HandControl(p: HandControlProps) {
   /** Kitaplık ayar modu (K) */
   const [editing, setEditing] = useState(false);
   // Kitaplık demosu: prosedürel raf ve kitapları bir kez üret
-  const [demoShelf] = useState(() => (shelfDemo ? buildDemoShelf() : null));
+  // ?ayna=0: demo arka kamera gibi (kare ve ekran aynasız)
+  const [demoShelf] = useState(() => (shelfDemo ? buildDemoShelf(aynaAdres(location.search) ?? true) : null));
   const [libBooks, setLibBooks] = useState<Kitap[]>(() => demoShelf?.books ?? []);
   /** Kitaplığın bölümleri (K ayarında alanları çizilir); demoda sabit 6 bölüm */
-  const [libBolumler, setLibBolumler] = useState<Bolum[]>(() => (shelfDemo ? DEMO_BOLUM_ALANLARI.map((alan, i) => ({ id: i + 1, ad: `Bölüm ${i + 1}`, alan, fotograflar: [], liste: [] })) : []));
+  const [libBolumler, setLibBolumler] = useState<Bolum[]>(() => (shelfDemo ? demoBolumAlanlari(aynaAdres(location.search) ?? true).map((alan, i) => ({ id: i + 1, ad: `Bölüm ${i + 1}`, alan, fotograflar: [], liste: [] })) : []));
   const [scanning, setScanning] = useState(false);
   const [moved, setMoved] = useState(false);
   const [dims, setDims] = useState({ W: window.innerWidth, H: window.innerHeight, vw: 1920, vh: 1080 });
@@ -204,7 +206,7 @@ export default function HandControl(p: HandControlProps) {
   const face = ayar.yuz;
   const faceOn = useRef(face);
   const ayarRef = useRef(ayar);
-  useEffect(() => { faceOn.current = face; ayarRef.current = ayar; }, [face, ayar]);
+  useEffect(() => { faceOn.current = face; ayarRef.current = ayar; if (libRef.current) libRef.current.cekmeEsigi = ayar.cekmeEsigi; }, [face, ayar]);
   const [status, setStatus] = useState<string>('kamera açılıyor…');
   const [err, setErr] = useState<string | null>(null);
   const hud = cekim === 'tam';
@@ -213,6 +215,50 @@ export default function HandControl(p: HandControlProps) {
   const [cams, setCams] = useState<CameraInfo[]>([]);
   const [camId, setCamId] = useState<string | undefined>(() => { try { return localStorage.getItem('jarvis.el.kamera') || undefined; } catch { return undefined; } });
   const [toast, setToast] = useState<string | null>(null);
+  /** Ayna: kamera başına (deviceId) saklanır; arka kamera (iPhone/Süreklilik) aynasız başlar. ?ayna=0/1 zorlar. */
+  const aynaZorla = useMemo(() => aynaAdres(location.search), []);
+  const [aynaAcik, setAynaAcik] = useState<boolean>(() => aynaZorla ?? true);
+  ayna.acik = aynaAcik; // geometri (makeMapper, kırpma) her çizimde buradan okur
+  /** Açık kameranın kimliği ve adı (ayna ayarı ve raf haritası kontrolü için) */
+  const [aktifKamera, setAktifKamera] = useState<{ id: string; ad: string } | null>(null);
+  /** Raf haritasının tarandığı kamera (başka kamerayla açılınca uyarı) */
+  const [rafKamera, setRafKamera] = useState<string | undefined>(undefined);
+  /** Dokunmatik cihaz (telefon/tablet): kısayol tuşları yerine düğmeler ve dokunma */
+  const dokunmatik = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, []);
+  /** Dokunma: kısa dokunuş = rafta kitap seç; yatay kaydırma = açık kitapta sayfa çevir */
+  const dokunus = useRef<{ x: number; y: number; t: number } | null>(null);
+  /** Açık kitap (el olmasa da: dokunarak açılan kitapta düğmeler görünsün) */
+  const [kitapAcik, setKitapAcik] = useState(false);
+  const dokunBasla = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, input, select, label, .el-ayar, .el-top, .el-komutlar, .lb-editor, .el-kitap-dokun')) { dokunus.current = null; return; }
+    dokunus.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+  };
+  const dokunBitir = (e: React.PointerEvent) => {
+    const d = dokunus.current;
+    dokunus.current = null;
+    const lib = libRef.current;
+    if (!d || !lib || modRef.current !== 'buyu' || editing) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, sure = performance.now() - d.t;
+    if (lib.kitapAcik) {
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sure < 900) lib.dokunSayfa(dx < 0 ? 1 : -1); // sola kaydır = sonraki
+      return;
+    }
+    if (Math.hypot(dx, dy) < 14 && sure < 600) {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      if (!lib.dokunSec({ x: e.clientX - r.left, y: e.clientY - r.top }) && dokunmatik && libBooks.some(b => b.kutu)) {
+        setToast('Bir kitabın sırtına dokunun'); setTimeout(() => setToast(null), 1400);
+      }
+    }
+  };
+  const aynaDegistir = () => {
+    setAynaAcik(v => {
+      const n = !v;
+      aynaYaz(aktifKamera?.id, n);
+      setToast(`AYNA: ${n ? 'AÇIK' : 'KAPALI'}`);
+      setTimeout(() => setToast(null), 1600);
+      return n;
+    });
+  };
   const ctlRef = useRef<Controller | null>(null);
   const actionRef = useRef(p.onAction);
   const closeRef = useRef(p.onClose);
@@ -254,6 +300,7 @@ export default function HandControl(p: HandControlProps) {
       cover: loadCover,
     });
     libRef.current = lib;
+    lib.cekmeEsigi = ayarRef.current.cekmeEsigi;
     ctl.library = lib;
     // Uzay modu: yıldız alanı, uzay beyni, (tam uzayda) kişi kesiti. Dokular arka planda yüklenir.
     const stars = new Starfield(starsRef.current!);
@@ -348,7 +395,7 @@ export default function HandControl(p: HandControlProps) {
       lib.setBooks(demoBooks, { genislik: demoShelf.frame.width, yukseklik: demoShelf.frame.height, kucukResim: thumbOf(demoShelf.frame) });
       demoJiggle.current = demoCam.jiggle;
     }
-    let lastMoved = false, libOn = true, sahneOn: 'lab' | 'gosteri' | 'ekstra' | null = null, sonYuz: FaceBox | null = null, hbOn = false;
+    let lastMoved = false, lastAcik = false, libOn = true, sahneOn: 'lab' | 'gosteri' | 'ekstra' | null = null, sonYuz: FaceBox | null = null, hbOn = false;
     const demoFired = new Set<string>();
 
     const loop = () => {
@@ -524,6 +571,7 @@ export default function HandControl(p: HandControlProps) {
       if (ctl.ayar.kitaplik && !uz && !hb) { libOn = true; lib.render(now); }
       else if (libOn) { libOn = false; lib.reset(); }
       if (lib.moved !== lastMoved) { lastMoved = lib.moved; setMoved(lib.moved); }
+      if (lib.kitapAcik !== lastAcik) { lastAcik = lib.kitapAcik; setKitapAcik(lastAcik); }
       frames++;
       if (now - fpsAt > 400) {
         const fps = Math.round((frames * 1000) / (now - fpsAt));
@@ -540,9 +588,13 @@ export default function HandControl(p: HandControlProps) {
         if (!alive) { s.getTracks().forEach(t => t.stop()); return; }
         stream = s;
         listCameras().then(setCams);
+        const iz = s.getVideoTracks()[0];
+        const kimlik = iz?.getSettings().deviceId || camId || '';
+        setAktifKamera({ id: kimlik, ad: iz?.label || '' });
+        setAynaAcik(aynaZorla ?? aynaOku(kimlik, iz?.label || ''));
         size();
         // Kitaplık haritası (kurulumda bir kez taranır; sunucuda durur)
-        getLibrary().then(k => { if (!alive) return; lib.setBooks(k.kitaplar, k.referans); setLibBooks(k.kitaplar); setLibBolumler(k.bolumler ?? []); }).catch(() => {});
+        getLibrary().then(k => { if (!alive) return; lib.setBooks(k.kitaplar, k.referans); setLibBooks(k.kitaplar); setLibBolumler(k.bolumler ?? []); setRafKamera(k.referans?.kamera); }).catch(() => {});
       } catch (e: any) {
         if (!alive) return; // eski başlatmanın hatası ekrana gelmesin
         setErr(e?.name === 'NotAllowedError' ? 'Kamera izni verilmedi. Adres çubuğundaki kamera simgesinden izin verin.' : `Kamera açılamadı: ${e?.message || e}`);
@@ -630,8 +682,10 @@ export default function HandControl(p: HandControlProps) {
       c.getContext('2d')!.drawImage(video, 0, 0);
       // İlk taramada tüm kare; sonra yalnızca rafın bulunduğu bölge (kamera kıpırdadıysa yine tüm kare)
       const region = lib.moved ? undefined : shelfRegion(lib.books);
-      const r = await scanLibrary({ parcalar: tileFrame(c, region), genislik: c.width, yukseklik: c.height, kucukResim: thumbOf(video) });
+      const kamId = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]?.getSettings().deviceId;
+      const r = await scanLibrary({ parcalar: tileFrame(c, region), genislik: c.width, yukseklik: c.height, kucukResim: thumbOf(video), ...(kamId ? { kamera: kamId } : {}), ...(!ayna.acik ? { oturt: true } : {}) });
       lib.setBooks(r.kitaplik.kitaplar, r.kitaplik.referans);
+      setRafKamera(r.kitaplik.referans?.kamera);
       setLibBooks(r.kitaplik.kitaplar);
       if (r.hata) { lib.scanFail(r.hata); done({ bulunan: r.bulunan, belirsiz: r.belirsiz, hata: r.hata }); return; }
       lib.scanResult(r.kitaplik.kitaplar.filter(b => b.kutu), r.bulunan, r.belirsiz);
@@ -863,6 +917,7 @@ export default function HandControl(p: HandControlProps) {
       // Kitaplık ayar modunda ad yazarken tuşlar kısayol sayılmaz
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'Escape') { e.stopPropagation(); if (editing) setEditing(false); else closeRef.current(); return; }
+      if (e.shiftKey && e.code === 'KeyY') return; // Shift+Y: Kod Atölyesi (App'te)
       if (e.code === 'KeyL') setCekim(c => (c === 'yok' ? 'tam' : 'yok'));
       else if (e.code === 'KeyT') setCekim(c => (c === 'temiz' ? 'tam' : 'temiz'));
       else if (e.code === 'KeyG' && modRef.current === 'uzay') setSahne(v => (v === 'lab' ? 'gosteri' : v === 'gosteri' ? 'ekstra' : 'lab'));
@@ -870,6 +925,7 @@ export default function HandControl(p: HandControlProps) {
       else if (e.code === 'KeyZ' && modRef.current === 'uzay' && sahneRef.current === 'lab') labRef.current?.command({ tip: 'gorunum', ic: labRef.current.zoomX < 1.5 }, performance.now());
       else if (e.code === 'KeyY' && modRef.current === 'uzay' && sahneRef.current === 'lab') labRef.current?.command({ tip: 'yasanabilir', goster: !labRef.current.hz }, performance.now());
       else if (e.code === 'Space' && modRef.current === 'uzay' && sahneRef.current === 'lab') { e.preventDefault(); labRef.current?.command({ tip: 'zaman', islem: labRef.current.paused ? 'devam' : 'durdur' }, performance.now()); }
+      else if (e.code === 'KeyA' && modRef.current !== 'haber') aynaDegistir();
       else if (e.code === 'KeyD' && ctlRef.current) ctlRef.current.debug = !ctlRef.current.debug;
       else if (e.code === 'KeyM') setAyar({ ses: !ayarRef.current.ses });
       else if (e.code === 'KeyF') setAyar({ yuz: !ayarRef.current.yuz });
@@ -903,8 +959,8 @@ export default function HandControl(p: HandControlProps) {
 
   const st = stats.st;
   return (
-    <div className={'el-root' + (p.demo ? ' demo' : '') + (shelfDemo ? ' shelf' : '') + (mod === 'uzay' ? ` uzay ${p.demo && !DEMO_ODA ? 'tam' : arka}` : '') + (mod === 'uzay' && sahne === 'ekstra' && numara !== 'ay' ? ' ekstra' : '') + (mod === 'haber' ? ' haber' : '') + (hud ? '' : ' temiz')}>
-      <video ref={videoRef} className="el-video" playsInline muted />
+    <div onPointerDown={dokunBasla} onPointerUp={dokunBitir} className={'el-root' + (dokunmatik ? ' dokunmatik' : '') + (p.demo ? ' demo' : '') + (shelfDemo ? ' shelf' : '') + (mod === 'uzay' ? ` uzay ${p.demo && !DEMO_ODA ? 'tam' : arka}` : '') + (mod === 'uzay' && sahne === 'ekstra' && numara !== 'ay' ? ' ekstra' : '') + (mod === 'haber' ? ' haber' : '') + (hud ? '' : ' temiz')}>
+      <video ref={videoRef} className={'el-video' + (aynaAcik ? '' : ' aynasiz')} playsInline muted />
       {/* Oda modunda videonun hemen üstünde sinematik karartma (yıldızların ve HUD'un altında) */}
       <div className="sp-grade" />
       <canvas ref={starsRef} className="sp-stars" />
@@ -933,13 +989,17 @@ export default function HandControl(p: HandControlProps) {
               <button key={n.ad} className={'el-btn' + (numara === n.ad ? ' on' : '')} onClick={() => { setNumara(n.ad); extraRef.current?.sec(n.ad, performance.now()); }} title={`${i + 1}`}>{n.etiket}</button>
             ))}
             {mod === 'uzay' && !p.demo && <button className="el-btn" onClick={() => setArka(a => (a === 'tam' ? 'katman' : 'tam'))} title="Arka plan (B)">{arka === 'tam' ? '🏠 oda' : '🌌 tam uzay'}</button>}
+            {mod === 'buyu' && <button className="el-btn" onClick={() => void runScan()} disabled={scanning} title="Kitaplığı tara">🔍 tara</button>}
+            {mod === 'buyu' && <button className={'el-btn' + (editing ? ' on' : '')} onClick={() => setEditing(v => !v)} title="Kitaplık ayarı (K)">📚 kitaplık</button>}
             {cams.length > 1 && <button className="el-btn" onClick={nextCam} title="Kamera değiştir (C)">⟳ kamera</button>}
+            <button className={'el-btn' + (aynaAcik ? ' on' : '')} onClick={aynaDegistir} title="Ayna (A)">↔ ayna</button>
             <button className="el-btn" onClick={() => setAyar({ ses: !ayar.ses })} title="Efekt sesi (M)">{muted ? '🔇' : '🔊'}</button>
             <button className={'el-btn' + (ayarOpen ? ' on' : '')} onClick={() => setAyarOpen(v => !v)} title="Efektleri aç/kapat (E)">⚙ efektler</button>
             <button className="el-btn" onClick={p.onClose} title="Kapat (Esc)">✕</button>
           </div>
-          {!st.mode.includes('taraması') && <div className="el-legend">
+          {!st.mode.includes('taraması') && !(dokunmatik && kitapAcik) && <div className="el-legend">
             {(mod === 'haber' ? LEGEND_HABER : mod === 'uzay' ? (sahne === 'lab' ? LEGEND_LAB : sahne === 'ekstra' ? LEGEND_EKSTRA : LEGEND_UZAY) : st.mode.startsWith('kitap') ? LEGEND_KITAP : LEGEND).map(([g, t]) => <span key={g + t}><b>{g}</b> {t}</span>)}
+            {dokunmatik && mod === 'buyu' && <span className="el-dokun-ipucu">{kitapAcik ? '👆 kaydır: sayfa çevir' : '👆 kitabın sırtına dokun: raftan çıkar'}</span>}
             <span className="el-keys">{mod === 'haber' ? '←/→ haber · ↑/↓ kategori · Enter detay · K karşılaştır · W dünya basını · / ara · Y yayın · H son dakika · R manşetler · A dünya · P basın · X takip · V duvar · I iddia · S sorular · O sabah · ⌫ geri · T temiz çekim · N kapat · Esc çık' : mod === 'uzay' ? (sahne === 'ekstra' ? '1-5 numara · G sahne · T temiz çekim · L arayüz · B arka plan · U büyü · Esc çık' : sahne === 'lab' ? 'G gösteri · Z yakınlaş · Y yaşanabilir bölge · Boşluk durdur · T temiz çekim · L arayüz · B arka plan · U büyü · Esc çık' : 'G laboratuvar · U büyü modu · B arka plan · T temiz çekim · L arayüz · D iskelet · M ses · Esc çık') : 'U uzay · N haber · L arayüz · E efektler · F yüz kilidi · K kitaplık · D iskelet · M ses · Esc çık'}</span>
           </div>}
           {p.demo && stats.step && !st.mode.includes('taraması') && <div className="el-step">{stats.step}</div>}
@@ -959,6 +1019,14 @@ export default function HandControl(p: HandControlProps) {
         </>
       )}
 
+      {mod === 'buyu' && kitapAcik && (
+        <div className="el-kitap-dokun" role="toolbar" aria-label="Açık kitap">
+          <button className="el-btn" onClick={() => libRef.current?.dokunSayfa(-1)}>‹ önceki</button>
+          <button className="el-btn" onClick={() => libRef.current?.dokunOku()}>🔊 özet</button>
+          <button className="el-btn" onClick={() => libRef.current?.dokunSayfa(1)}>sonraki ›</button>
+          <button className="el-btn" onClick={() => libRef.current?.close()}>↩ rafa koy</button>
+        </div>
+      )}
       {(p.caption || p.core === 'thinking') && (
         <div className={'el-caption ' + p.core}>
           <span className="el-dot" />
@@ -966,6 +1034,9 @@ export default function HandControl(p: HandControlProps) {
         </div>
       )}
       {toast && <div className="el-toast">{toast}</div>}
+      {!p.demo && rafKamera && aktifKamera?.id && rafKamera !== aktifKamera.id && libBooks.some(b => b.kutu) && (
+        <button className="el-kamera-uyari" onClick={() => void runScan()} disabled={scanning}>Bu raf haritası başka kamerayla tarandı · <b>{scanning ? 'TARANIYOR…' : 'KİTAPLIĞI YENİDEN TARA'}</b></button>
+      )}
       {ayarOpen && (
         <aside className="el-ayar" onPointerDown={e => e.stopPropagation()}>
           <header><b>EFEKTLER</b><button className="el-btn" onClick={() => setAyarOpen(false)}>✕</button></header>
@@ -976,6 +1047,17 @@ export default function HandControl(p: HandControlProps) {
               {alt && <em>{alt}</em>}
             </label>
           ))}
+          <label className={aynaAcik ? 'on' : ''}>
+            <input type="checkbox" checked={aynaAcik} onChange={aynaDegistir} />
+            <span>↔ Ayna (bu kamera)</span>
+            <em>A · {aktifKamera?.ad ? aktifKamera.ad.slice(0, 28) : p.demo ? 'demo' : 'kamera'}</em>
+          </label>
+          <div className="el-ayar-row">
+            <span>🤏 Kendine çekme eşiği</span>
+            <select value={String(ayar.cekmeEsigi)} onChange={e => setAyar({ cekmeEsigi: Number(e.target.value) })}>
+              {[0.12, 0.16, 0.22, 0.3, 0.4].map(v => <option key={v} value={v}>{`%${Math.round(v * 100)} yaklaşma${v === 0.22 ? ' (varsayılan)' : v < 0.22 ? ' · daha kolay' : ' · daha zor'}`}</option>)}
+            </select>
+          </div>
           <div className="el-ayar-row">
             <span>🪐 Gezegen</span>
             <select value={ayar.gezegenTur} onChange={e => setAyar({ gezegenTur: e.target.value as ElAyar['gezegenTur'] })}>
@@ -986,10 +1068,10 @@ export default function HandControl(p: HandControlProps) {
           <p>Bu cihazda saklanır. Kapalı efekt hiç tetiklenmez. Sesle: "Jarvis, Mars yap". Kısayol: <b>E</b></p>
         </aside>
       )}
-      {moved && !editing && <div className="el-warn">⚠ KAMERA KIPIRDAMIŞ · KİTAPLIĞI YENİDEN TARA (K)</div>}
+      {moved && !editing && <button className="el-warn" onClick={() => void runScan()} disabled={scanning}>⚠ KAMERA KIPIRDAMIŞ · {scanning ? 'TARANIYOR…' : dokunmatik ? 'DOKUN: YENİDEN TARA' : 'YENİDEN TARA (tıkla ya da K)'}</button>}
       {editing && (
         <LibraryEditor
-          books={libBooks} bolumler={libBolumler} W={dims.W} H={dims.H} vw={dims.vw} vh={dims.vh}
+          books={libBooks} bolumler={libBolumler} W={dims.W} H={dims.H} vw={dims.vw} vh={dims.vh} ayna={aynaAcik}
           scanning={scanning} moved={moved} demo={shelfDemo}
           onScan={runScan} onSave={saveBooks} onClose={() => setEditing(false)}
         />

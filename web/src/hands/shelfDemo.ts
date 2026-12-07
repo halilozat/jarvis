@@ -1,6 +1,7 @@
 // Kitaplık demosu (?el=demo&kitaplik=1): kamera yokken arka plana prosedürel bir kitaplık çizilir ve sahte bir kamera
 // akışı olarak <video>'ya verilir. Böylece kırpma, tarama ve kamera kıpırdadı kontrolü gerçek kamerayla aynı yoldan geçer.
 // Kitaplar gerçek bir ev kitaplığından örnekler, raf raf.
+import { ayna } from './ayna';
 import type { Kitap, Kutu } from '../lib/library';
 
 export const DEMO_W = 1920;
@@ -290,10 +291,11 @@ function shade(hex: string, k: number): string {
 }
 
 /**
- * Demo kitaplığı: okunur (ekranda görünen) yönde çizer, sonra kareyi aynalar (kamera gibi).
+ * Demo kitaplığı: okunur (ekranda görünen) yönde çizer, sonra (ön kamera gibi) kareyi aynalar.
+ * aynali=false (?ayna=0): arka kamera gibi; kare olduğu gibi kalır, ekranda da aynalanmaz.
  * Döner: kare canvas'ı ve kitaplar (kutular aynalanmamış kare koordinatında, gerçek taramayla aynı biçim).
  */
-export function buildDemoShelf(): { frame: HTMLCanvasElement; books: Kitap[]; gizli: Map<string, { ad: string; yazar: string }> } {
+export function buildDemoShelf(aynali = true): { frame: HTMLCanvasElement; books: Kitap[]; gizli: Map<string, { ad: string; yazar: string }> } {
   const view = document.createElement('canvas');
   view.width = DEMO_W; view.height = DEMO_H;
   const g = view.getContext('2d')!;
@@ -330,15 +332,17 @@ export function buildDemoShelf(): { frame: HTMLCanvasElement; books: Kitap[]; gi
   light.addColorStop(0, 'rgba(255,240,215,0.18)'); light.addColorStop(1, 'rgba(0,0,0,0.22)');
   g.fillStyle = light; g.fillRect(0, 0, DEMO_W, DEMO_H);
 
-  // Kamera karesi = aynalı (ekranda video tekrar aynalanınca yazılar okunur olur)
+  // Ön kamera: kare aynalı (ekranda video tekrar aynalanınca yazılar okunur olur). Arka kamera: kare olduğu gibi.
   const frame = document.createElement('canvas');
   frame.width = DEMO_W; frame.height = DEMO_H;
   const f = frame.getContext('2d')!;
-  f.translate(DEMO_W, 0); f.scale(-1, 1);
+  if (aynali) { f.translate(DEMO_W, 0); f.scale(-1, 1); }
   f.drawImage(view, 0, 0);
 
   const books: Kitap[] = placed.map((p, i) => {
-    const kutu: Kutu = [p.y / DEMO_H, 1 - (p.x + p.w) / DEMO_W, (p.y + p.h) / DEMO_H, 1 - p.x / DEMO_W];
+    const kutu: Kutu = aynali
+      ? [p.y / DEMO_H, 1 - (p.x + p.w) / DEMO_W, (p.y + p.h) / DEMO_H, 1 - p.x / DEMO_W]
+      : [p.y / DEMO_H, p.x / DEMO_W, (p.y + p.h) / DEMO_H, (p.x + p.w) / DEMO_W];
     const extra = DEMO_OZET[p.b.ad];
     return {
       id: `demo-${i}`,
@@ -363,16 +367,20 @@ export function buildDemoShelf(): { frame: HTMLCanvasElement; books: Kitap[]; gi
 
 /**
  * Demo rafının 6 bölümü (ekranda soldan sağa üç sütun, üst ve alt yarı): B1 sol üst … B6 sağ alt.
- * Kutular video normalize ve aynalanmamış: ekrandaki x = 1 - kutunun x'i.
+ * Kutular video normalize ve aynalanmamış: aynalıyken ekrandaki x = 1 - kutunun x'i, aynasızken aynısı.
  */
-export function demoBolumu(k: Kutu): number {
-  const cx = 1 - (k[1] + k[3]) / 2, cy = (k[0] + k[2]) / 2;
+export function demoBolumu(k: Kutu, aynali = ayna.acik): number {
+  const kx = (k[1] + k[3]) / 2, cy = (k[0] + k[2]) / 2;
+  const cx = aynali ? 1 - kx : kx;
   return (cy < 0.5 ? 0 : 3) + Math.min(2, Math.floor(cx * 3)) + 1;
 }
-export const DEMO_BOLUM_ALANLARI: Kutu[] = [0, 1, 2, 3, 4, 5].map(i => {
+export const demoBolumAlanlari = (aynali = true): Kutu[] => [0, 1, 2, 3, 4, 5].map(i => {
   const col = i % 3, row = Math.floor(i / 3);
-  return [row * 0.5 + 0.04, 1 - (col + 1) / 3 + 0.01, row * 0.5 + 0.5, 1 - col / 3 - 0.01];
+  return aynali
+    ? [row * 0.5 + 0.04, 1 - (col + 1) / 3 + 0.01, row * 0.5 + 0.5, 1 - col / 3 - 0.01]
+    : [row * 0.5 + 0.04, col / 3 + 0.01, row * 0.5 + 0.5, (col + 1) / 3 - 0.01];
 });
+export const DEMO_BOLUM_ALANLARI: Kutu[] = demoBolumAlanlari(true);
 
 /**
  * Demo taraması: kamera uzaktan okuyamamış gibi her 4. sırt belirsiz gelir; tamamlama adımı bunları (ve gerçekten

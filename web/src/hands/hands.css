@@ -14,6 +14,7 @@
   /* Efektler parlasın diye görüntü hafif koyulaştırılır */
   filter: brightness(0.82) contrast(1.08) saturate(1.05);
 }
+.el-video.aynasiz { transform: none; }
 .el-root.demo .el-video { display: none; }
 .el-canvas { position: absolute; inset: 0; pointer-events: none; }
 
@@ -289,3 +290,34 @@
 .lbe-bolumler label { display: block; font-size: 12px; letter-spacing: 0.1em; opacity: 0.8; margin: 10px 0 6px; }
 .lbe-bolumler label em { font-style: normal; opacity: 0.7; letter-spacing: 0; }
 .lbe-bolumler .el-btn.var { border-color: #b58cff; }
+
+/* Raf haritası başka kamerayla taranmış */
+.el-kamera-uyari { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 30; padding: 8px 16px; background: rgba(40, 22, 4, 0.88);
+  border: 1px solid rgba(255, 176, 64, 0.7); color: #ffd9a0; font: 600 14px var(--el-font, sans-serif); letter-spacing: 0.06em; pointer-events: none; }
+.el-kamera-uyari b { color: #ffb040; }
+
+/* ---- Telefon / tablet: güvenli alan (çentik, Dynamic Island), dokunmatik düğmeler ---- */
+.el-top { top: calc(26px + env(safe-area-inset-top)); }
+.el-corner.tl, .el-corner.tr { margin-top: env(safe-area-inset-top); }
+.el-warn, .el-kamera-uyari { font-family: inherit; cursor: pointer; pointer-events: auto; }
+.el-warn { top: calc(72px + env(safe-area-inset-top)); }
+.el-warn:disabled, .el-kamera-uyari:disabled { cursor: default; opacity: 0.8; }
+.el-kitap-dokun { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 6;
+  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); }
+.el-kitap-dokun .el-btn { font-size: 14px; padding: 9px 14px; min-height: 40px; }
+.el-dokun-ipucu { color: var(--el-cyan); font-size: 12px; align-self: center; }
+.el-root.dokunmatik .el-keys { display: none; }
+.el-root.dokunmatik .el-btn { min-height: 38px; padding: 7px 13px; font-size: 13px; }
+@media (max-width: 700px) {
+  .el-top { top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; gap: 6px; }
+  .el-title, .el-chip { display: none; }
+  /* Düğmeler tek satır, yana kaydırılır (sarılıp ekranı kaplamasın) */
+  .el-top { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .el-top::-webkit-scrollbar { display: none; }
+  .el-top > * { flex: none; }
+  .el-top .el-meta { display: none; }
+  .el-top .el-sp { display: none; }
+  .el-warn { top: calc(112px + env(safe-area-inset-top)); max-width: calc(100% - 24px); font-size: 12px; padding: 8px 14px; text-align: center; }
+  .el-kamera-uyari { top: calc(150px + env(safe-area-inset-top)); max-width: calc(100% - 24px); font-size: 12px; }
+  .el-legend { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); padding: 6px 10px; gap: 4px 10px; }
+}

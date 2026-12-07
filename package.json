@@ -11,7 +11,7 @@
     "models": "npm --prefix server run models",
     "voices": "npm --prefix server run voices",
     "el-modeli": "node scripts/el-modeli.mjs",
-    "test:kitap": "server/node_modules/.bin/tsx web/src/lib/bookCommands.test.ts && npm --prefix server run -s test:kitaplik",
+    "test:kitap": "server/node_modules/.bin/tsx web/src/lib/bookCommands.test.ts && server/node_modules/.bin/tsx web/src/hands/ayna.test.ts && server/node_modules/.bin/tsx server/src/kutuOturt-test.ts && npm --prefix server run -s test:kitaplik",
     "test:haber": "npm --prefix server run -s test:haber && server/node_modules/.bin/tsx web/src/hands/news/commands.test.ts && server/node_modules/.bin/tsx web/src/hands/news/gestures.test.ts",
     "test:uzay": "server/node_modules/.bin/tsx web/src/hands/space/commands.test.ts && npm run -s test:lab",
     "test:lab": "server/node_modules/.bin/tsx web/src/hands/space/physics.test.ts && server/node_modules/.bin/tsx web/src/hands/space/life.test.ts && server/node_modules/.bin/tsx web/src/hands/space/extra/moonHole.test.ts",
@@ -20,6 +20,9 @@
     "test:ultron": "npm --prefix server run -s test:ultron && server/node_modules/.bin/tsx web/src/ultron/ultron.test.ts",
     "ultron:kayit": "npm --prefix server run -s ultron:kayit --",
     "ultron:sinirlar": "node scripts/ultron-sinirlar.mjs",
-    "test:toplanti": "npm --prefix server run -s test:toplanti && server/node_modules/.bin/tsx web/src/toplanti/komutlar.test.ts && server/node_modules/.bin/tsx web/src/toplanti/canli.test.ts"
+    "test:toplanti": "npm --prefix server run -s test:toplanti && server/node_modules/.bin/tsx web/src/toplanti/komutlar.test.ts && server/node_modules/.bin/tsx web/src/toplanti/canli.test.ts",
+    "test:guc": "npm --prefix server run -s test:guc",
+    "test:guc:birim": "npm --prefix server run -s test:guc:birim && server/node_modules/.bin/tsx web/src/lib/guc.test.ts",
+    "test:ekran": "server/node_modules/.bin/tsx server/src/ekran-test.ts && server/node_modules/.bin/tsx server/src/gundem-test.ts && server/node_modules/.bin/tsx web/src/lib/ekran.test.ts && server/node_modules/.bin/tsx web/src/lib/gundem.test.ts"
   }
 }
