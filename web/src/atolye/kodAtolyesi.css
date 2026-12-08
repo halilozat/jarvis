@@ -110,3 +110,29 @@
 .ka-rozet b { font-weight: 600; font-size: 11px; letter-spacing: .16em; color: #04121c; background: #ffb547; padding: 3px 7px; box-shadow: 0 0 14px rgba(255, 181, 71, .9); }
 @keyframes kaRozetGel { from { opacity: 0; transform: translateY(-10px) scale(.92); } to { opacity: 1; transform: none; } }
 @keyframes kaRozetParla { from { box-shadow: 0 0 10px rgba(95, 242, 255, .25); } to { box-shadow: 0 0 34px rgba(95, 242, 255, .75), 0 0 70px rgba(255, 181, 71, .25); } }
+
+/* ---- Canlı Kod Atölyesi (gerçek kod): terminal türleri, istek, onay çubuğu */
+.ka-cikti.not { color: rgba(207, 239, 255, .72); font-style: italic; }
+.ka-cikti.komut { color: var(--ka-amber); }
+.ka-cikti.hata { color: #ff6b7a; text-shadow: 0 0 6px rgba(255, 80, 100, .45); }
+.ka-istek { margin-top: auto; padding: .6em .4em 0; color: rgba(255, 181, 71, .75); font-size: .85em; line-height: 1.4; white-space: normal; border-top: 1px dashed rgba(95, 242, 255, .18); }
+.kod-atolye.canli .ka-terminal { min-height: 9em; }
+.ka-onay { display: flex; align-items: center; gap: 1em; margin-top: .35em; padding: .5em .7em; border: 1px solid rgba(255, 181, 71, .55); background: rgba(255, 181, 71, .08); color: #ffe2b0; animation: kaSatir .3s ease-out; }
+.ka-onay span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ka-onay b { color: var(--ka-amber); font-weight: 600; }
+.ka-onay i { color: var(--ka-cyan); font-style: normal; }
+.kod-atolye.tam .ka-onay button { pointer-events: auto; cursor: pointer; font: inherit; font-size: .9em; letter-spacing: .14em; padding: .45em 1em; color: #04121c; background: var(--ka-amber); border: 0; box-shadow: 0 0 14px rgba(255, 181, 71, .6); }
+.kod-atolye.tam .ka-onay button.iptal { color: #cfefff; background: transparent; border: 1px solid rgba(207, 239, 255, .35); box-shadow: none; }
+
+/* Modül cevabı kartı (sağ üst) */
+.modul-karti {
+  position: fixed; z-index: 94; top: 88px; right: 28px; width: min(360px, 86vw); pointer-events: none;
+  font-family: var(--mono, ui-monospace, Menlo, monospace); color: #e8f6ff; padding: 12px 16px 14px;
+  border: 1px solid rgba(95, 242, 255, .55); background: rgba(4, 18, 28, .9);
+  clip-path: polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  box-shadow: 0 0 30px rgba(95, 242, 255, .2); animation: kaRozetGel .45s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.mk-ust { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(95, 242, 255, .25); }
+.mk-ust span { color: #5ff2ff; letter-spacing: .12em; font-size: 14px; text-transform: uppercase; }
+.mk-ust small { color: rgba(255, 181, 71, .8); font-size: 10px; letter-spacing: .1em; }
+.mk-satir { font-size: 14px; line-height: 1.6; color: #e8f6ff; }

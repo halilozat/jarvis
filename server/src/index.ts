@@ -36,6 +36,7 @@ import { GucDenetleyici, HizSiniri, OnayTakibi, type GucEylem, type GucOlay } fr
 import { OlayTamponu } from './olaylar.js';
 import { ekranAnahtariGecerli, ekraniDogrula } from './ekranDogrula.js';
 import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gundem/akis.js';
+import { atolyeRouter, initAtolye } from './atolye/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -132,6 +133,7 @@ initUltron({ jarvisSes: () => currentVoice() });
 initNewsCenter(broadcast);
 initAdvisor(broadcast);
 initLibrary(broadcast);
+initAtolye(broadcast);
 
 const app = express();
 app.use(express.json({ limit: '12mb' })); // kamera fotoğrafı (istemci ~1280 px JPEG'e küçültür)
@@ -467,6 +469,9 @@ app.post('/api/gundem/basla', (req, res) => {
   res.json({ ok: true });
 });
 app.post('/api/gundem/durdur', (_req, res) => { gundemDurdur(); res.json({ ok: true }); });
+
+// ---------- Kod Atölyesi: "Jarvis kendine şu özelliği ekle" → gerçek kod, gerçek test, onayla eklenir (atolye/) ----------
+app.use(atolyeRouter(asDevice));
 
 // Masaüstü sayfası uyanış olayını görünürken aldı: kanıt
 app.post('/api/guc/onay', (req, res) => {

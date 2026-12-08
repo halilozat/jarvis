@@ -237,3 +237,35 @@ export async function postGundem(eylem: 'basla' | 'durdur', kaynak: Device, mod:
   const j = await r.json().catch(() => ({}));
   return { ok: false, error: j.error || `HTTP ${r.status}` };
 }
+
+// ---- Kod Atölyesi (gerçek): "kendine şu özelliği ekle" → sunucu kodlar, test eder; onayla eklenir
+export async function postAtolye(istek: string, kaynak: Device): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch('/api/atolye/basla', { method: 'POST', headers: headers(), body: JSON.stringify({ istek, kaynak }) });
+  if (r.ok) return { ok: true };
+  const j = await r.json().catch(() => ({}));
+  return { ok: false, error: j.error || `HTTP ${r.status}` };
+}
+export async function postAtolyeOnay(karar: 'onayla' | 'iptal'): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch('/api/atolye/onay', { method: 'POST', headers: headers(), body: JSON.stringify({ karar }) });
+  if (r.ok) return { ok: true };
+  const j = await r.json().catch(() => ({}));
+  return { ok: false, error: j.error || `HTTP ${r.status}` };
+}
+export async function getAtolyeDurum(): Promise<{ id: string | null; durum: 'calisiyor' | 'onay' | 'bitti' | 'yok'; olaylar: import('./atolye').AtolyeOlay[] }> {
+  const r = await fetch('/api/atolye/durum', { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getModuller(): Promise<import('./atolye').ModulBilgisi[]> {
+  const r = await fetch('/api/moduller', { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()).moduller;
+}
+export async function calistirModul(ad: string, metin: string): Promise<{ ok: boolean; yanit?: { soz: string; kart?: { baslik: string; satirlar: string[] } }; hata?: string }> {
+  const r = await fetch(`/api/moduller/${encodeURIComponent(ad)}/calistir`, { method: 'POST', headers: headers(), body: JSON.stringify({ metin }) });
+  return r.json().catch(() => ({ ok: false, hata: `HTTP ${r.status}` }));
+}
+export async function kaldirModul(ad: string): Promise<boolean> {
+  const r = await fetch(`/api/moduller/${encodeURIComponent(ad)}`, { method: 'DELETE', headers: headers() });
+  return r.ok;
+}

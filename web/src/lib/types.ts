@@ -77,6 +77,8 @@ export type ServerEvent =
   | { type: 'guc-durum'; id: string; eylem: 'ac' | 'kapat'; durum: 'uyandiriliyor' | 'acildi' | 'yanit-yok' | 'kapatiliyor' | 'kapatildi' | 'hata'; sureMs?: number; neden?: string; kaynak: Device }
   | { type: 'dashboard'; data: Dashboard }
   | { type: 'cleared' }
+  | import('./atolye').AtolyeOlay
+  | { type: 'atolye-moduller'; moduller: import('./atolye').ModulBilgisi[] }
   | { type: 'kitaplik' }
   /** Uzay Laboratuvarı komutu (Jarvis'in aracından; şekli web/src/hands/space/commands.ts SpaceCmd) */
   | { type: 'lab_cmd'; cmd: unknown; origin: string }

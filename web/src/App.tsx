@@ -33,7 +33,7 @@ import { toplantiKomutu } from './toplanti/komutlar';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
-import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
 import { gucKomutu } from './lib/guc';
@@ -42,6 +42,8 @@ import { dedektorKurKomutu, gundemKomutu, viralKomutu } from './lib/gundem';
 import { KodAtolyesi, YeniRozet } from './atolye/KodAtolyesi';
 import { kapanisCal } from './lib/kapanis';
 import { MOCK as KOD_ATOLYESI } from './atolye/mock';
+import { CanliAtolye, ModulKarti, ModulRozeti } from './atolye/CanliAtolye';
+import { atolyeDurdurKomutu, modulEslestir, modulKaldirKomutu, onayKarari, ozellikEkleKomutu, type AtolyeOlay, type ModulBilgisi, type Oynatici } from './lib/atolye';
 import { GundemPanel, type GundemDurum } from './components/GundemPanel';
 import './atolye/atolye.css';
 import { shrinkImage } from './lib/image';
@@ -301,6 +303,16 @@ export default function App() {
   const [kodAtolyesi, setKodAtolyesi] = useState<{ n: number; ctx: AudioContext | null } | null>(null);
   const kodAtolyesiRef = useRef(false);
   const [yeniRozet, setYeniRozet] = useState(0);
+  // Kod Atölyesi (gerçek): oturumun sunucu olayları; n bileşen anahtarı ("yerel" → sunucu kimliği geçişinde değişmez)
+  const [canli, setCanli] = useState<{ n: number; id: string; olaylar: AtolyeOlay[]; ctx: AudioContext | null } | null>(null);
+  const canliRef = useRef(canli);
+  canliRef.current = canli;
+  const atolyeSes = useRef<Promise<void>>(Promise.resolve());
+  const [moduller, setModuller] = useState<ModulBilgisi[]>([]);
+  const modullerRef = useRef(moduller);
+  modullerRef.current = moduller;
+  const [modulRozeti, setModulRozeti] = useState<{ n: number; baslik: string; ornek?: string } | null>(null);
+  const [modulKarti, setModulKarti] = useState<{ n: number; baslik: string; satirlar: string[]; modul: string } | null>(null);
   const sesKuyrugu = useRef<Promise<void>>(Promise.resolve());
   const anlatimNo = useRef(0); // Yalan Avcısı anlatımı: sırası gelmeden yenisi gelen anlatım cümlesi atlanır
   const muzikRef = useRef<MuzikKontrol | null>(null);
@@ -731,6 +743,14 @@ export default function App() {
     else postAttention(device, true, r.heard);
   };
 
+  // ---- Kod Atölyesi: eklenen modüller ve (sayfa yenilendiyse) süren oturum ----
+  useEffect(() => {
+    getModuller().then(setModuller).catch(() => {});
+    getAtolyeDurum().then(s => {
+      if (s.id && (s.durum === 'calisiyor' || s.durum === 'onay')) setCanli({ n: Date.now(), id: s.id, olaylar: s.olaylar, ctx: null });
+    }).catch(() => {});
+  }, []);
+
   // ---- Sunucu olayları ----
   useEffect(() => {
     getState()
@@ -909,6 +929,8 @@ export default function App() {
         case 'wake': runWake(e); break;
         case 'sleep': if (!e.hedef || e.hedef === device) enterSleep(!!e.karanlik); break;
         case 'guc-durum': if (e.kaynak === device) gucDurumGeldi(e); break;
+        case 'atolye': atolyeOlayi(e); break;
+        case 'atolye-moduller': setModuller(e.moduller); break;
         case 'gundem': {
           const benim = e.konusan === device;
           // atlanabilir: anlatım cümlesi, sırası geldiğinde daha yenisi beklemedeyse söylenmez (ses görüntünün gerisinde kalmasın)
@@ -1006,10 +1028,16 @@ export default function App() {
       const g = gucKomutu(t);
       if (g) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); void gucKomutuUygula(g); return; }
     }
-    // Kod Atölyesi ("kendine yalan haber dedektörü ekle"): modele gitmez, animasyonu başlatır (MOCK)
-    if (!image && dedektorKurKomutu(t)) {
+    // Kod Atölyesi (gerçek): onay bekleyen modüle cevap ("onayla" / "iptal"), çalışırken "durdur"
+    const at = canliRef.current;
+    if (!image && at && !atolyeBitti(at.olaylar)) {
+      const k = at.olaylar.at(-1)?.adim === 'onay' ? onayKarari(t) : atolyeDurdurKomutu(t) ? 'iptal' : null;
+      if (k) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); void atolyeKarar(k); return; }
+    }
+    // "Jarvis kendine şu özelliği ekle": gerçekten kodlar, test eder, onayla eklenir (Shift+Y / ?atolye=1: çekim animasyonu)
+    if (!image && (ozellikEkleKomutu(t) || dedektorKurKomutu(t))) {
       voice.unlock(); setInput(''); setInterim(''); setCore('idle');
-      void kodAtolyesiBaslat();
+      void canliBaslat(t);
       return;
     }
     // Yalan Avcısı ("X'te yayılan yalanları bul"): modele gitmez
@@ -1145,6 +1173,32 @@ export default function App() {
       istek.then(r => { if (openBook.current?.id === r.kitap.id) openBook.current = r.kitap; speakLine(onayCumlesi(kk, b.ad)); })
         .catch(e => flash(`Kaydedilemedi: ${e.message}`));
       return;
+    }
+    // Kod Atölyesi'nin eklediği modüller (modele gitmez): "… modülünü kaldır" ve modül komutları
+    if (!image && modullerRef.current.length) {
+      const kaldir = modulKaldirKomutu(modullerRef.current, t);
+      if (kaldir) {
+        voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+        kaldirModul(kaldir.ad).then(ok => {
+          if (ok) setModuller(m => m.filter(x => x.ad !== kaldir.ad));
+          void speakLine(ok ? `${kaldir.baslik} modülünü kaldırdım efendim.` : 'Modülü kaldıramadım efendim.');
+        });
+        return;
+      }
+      const mod = modulEslestir(modullerRef.current, t);
+      if (mod) {
+        voice.unlock(); stopPlayback(); setInput(''); setInterim(''); setCore('thinking');
+        calistirModul(mod.ad, t).then(r => {
+          if (!r.ok || !r.yanit) { setCore('idle'); void speakLine(`${mod.baslik} modülü bir hata verdi efendim.`); return; }
+          if (r.yanit.kart) {
+            const n = Date.now();
+            setModulKarti({ n, ...r.yanit.kart, modul: mod.baslik });
+            setTimeout(() => setModulKarti(k => (k?.n === n ? null : k)), 15_000);
+          }
+          void speakLine(r.yanit.soz);
+        }).catch(() => { setCore('idle'); void speakLine(`${mod.baslik} modülüne ulaşamadım efendim.`); });
+        return;
+      }
     }
     voice.unlock(); // kullanıcı hareketi içinde sesi aç
     stopPlayback();
@@ -1352,6 +1406,59 @@ export default function App() {
         }, () => { clearTimeout(guard); resolve(); });
       }, delay);
     });
+  };
+
+  // ---- Kod Atölyesi (gerçek): sunucu kodlar, ekran canlı gösterir, onayla eklenir
+  const atolyeBitti = (o: AtolyeOlay[]) => ['etkin', 'iptal', 'hata', 'vazgecti'].includes(o.at(-1)?.adim ?? '');
+  const atolyeYenile = () => getAtolyeDurum().then(s => {
+    if (!s.id) return;
+    setCanli(a => ({ n: a && (a.id === s.id || a.id === 'yerel') ? a.n : Date.now(), id: s.id!, olaylar: s.olaylar, ctx: a?.ctx ?? null }));
+  }).catch(() => {});
+  const atolyeOlayi = (e: AtolyeOlay) => {
+    if (e.adim === 'etkin' && Array.isArray(e.moduller)) setModuller(e.moduller as ModulBilgisi[]);
+    setCanli(a => {
+      if (!a || a.id !== e.id) {
+        // Yeni oturum: yerel açılış panelini devral; başka bir oturumun ortasına bağlandıysak hepsini çek
+        if (e.sira === 0) return { n: a?.id === 'yerel' ? a.n : Date.now(), id: e.id, olaylar: [e], ctx: a?.ctx ?? null };
+        void atolyeYenile();
+        return a;
+      }
+      if (e.sira < a.olaylar.length) return a;
+      if (e.sira > a.olaylar.length) { void atolyeYenile(); return a; }
+      return { ...a, olaylar: [...a.olaylar, e] };
+    });
+  };
+  const canliBaslat = async (istek: string) => {
+    const a = canliRef.current;
+    if (a && !atolyeBitti(a.olaylar)) {
+      void speakLine(a.olaylar.at(-1)?.adim === 'onay' ? 'Önceki modül onayınızı bekliyor efendim.' : 'Şu an başka bir özelliği kodluyorum efendim.');
+      return;
+    }
+    const ctx = await voice.hazirla().catch(() => null); // klavye sesi (sesli komutta kullanıcı hareketi yok)
+    setModulRozeti(null);
+    setCanli({ n: Date.now(), id: 'yerel', olaylar: [], ctx });
+    void speakLine('Hemen kodluyorum efendim.');
+    const r = await postAtolye(istek, device);
+    if (!r.ok) {
+      setCanli(x => (x?.id === 'yerel' ? null : x));
+      void speakLine(`Kod Atölyesi başlamadı efendim. ${r.error ?? ''}`);
+    }
+  };
+  const atolyeKarar = async (k: 'onayla' | 'iptal') => {
+    const r = await postAtolyeOnay(k);
+    if (!r.ok) void speakLine(`${r.error ?? 'Olmadı'} efendim.`);
+  };
+  // Oynatıcının sözleri: yalnızca komutu veren cihaz söyler, sırayla
+  const atolyeSoz = (m: string) => {
+    if (canliRef.current?.olaylar[0]?.konusan !== device) return;
+    atolyeSes.current = atolyeSes.current.then(() => speakLine(m));
+  };
+  const atolyeKapandi = (d: Oynatici) => {
+    setCanli(null);
+    if (d.asama !== 'etkin') return;
+    const n = Date.now();
+    setModulRozeti({ n, baslik: d.baslik, ornek: d.ornekler[0] });
+    setTimeout(() => setModulRozeti(r => (r?.n === n ? null : r)), 4500);
   };
 
   // ---- Kod Atölyesi (MOCK): holografik editör animasyonu → bitince "YENİ" rozeti ve "Dedektör hazır efendim."
@@ -2070,6 +2177,9 @@ export default function App() {
       {gundem && <GundemPanel d={gundem} onClose={() => setGundem(null)} onDurdur={() => void postGundem('durdur', device)} />}
       {kodAtolyesi && <KodAtolyesi key={kodAtolyesi.n} kose={!!hands} ctx={kodAtolyesi.ctx} onBitti={kodAtolyesiBitti} />}
       {yeniRozet > 0 && <YeniRozet key={yeniRozet} kose={!!hands} />}
+      {canli && <CanliAtolye key={canli.n} kose={!!hands} ctx={canli.ctx} olaylar={canli.olaylar} onSoz={atolyeSoz} onKarar={k => void atolyeKarar(k)} onKapandi={atolyeKapandi} />}
+      {modulRozeti && <ModulRozeti key={modulRozeti.n} kose={!!hands} baslik={modulRozeti.baslik} ornek={modulRozeti.ornek} />}
+      {modulKarti && <ModulKarti key={modulKarti.n} baslik={modulKarti.baslik} satirlar={modulKarti.satirlar} modul={modulKarti.modul} />}
       <AnimatePresence>{muzik && <MuzikPanel key={muzik.kaynak + muzik.tur + muzik.id} ref={muzikRef} muzik={muzik} onClose={closeMuzik} />}</AnimatePresence>
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
