@@ -12,9 +12,12 @@ import { yerBul } from '../../worldPlaces.js';
 import { kayitlariOku } from '../../bekci/depo.js';
 import { usomSatir } from '../../bekci/kaynaklar.js';
 import { BOLGE, icinde, usgsYer } from './cografya.js';
+import { aktifUydular, askeriGetir, bolgeAdi, karadenizde, type Hava } from './izci.js';
+import { bolgeKameralari, type KameraNokta } from './kamera.js';
+import { ytKameralar } from './ytkamera.js';
 
 type F = typeof fetch;
-export type KatmanAdi = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava';
+export type KatmanAdi = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
 export type Durum = 'ok' | 'eski' | 'yok';
 export type Ozet = Record<string, number | string | null>;
 export interface KatmanVeri<I = any> {
@@ -138,8 +141,9 @@ export function trOzet(items: Deprem[], kaynak: string, simdi = Date.now()): Ham
 
 // ---------------------------------------------------------------- ✈️ Uçuşlar · OpenSky
 
-/** [lat, lon, yön (derece), irtifa (m), çağrı kodu, ülke] */
-export type Ucak = [number, number, number, number, string, string];
+/** [lat, lon, yön (derece), irtifa (m), çağrı kodu, ülke, ICAO24 hex] */
+/** [enlem, boylam, yön°, irtifa m, çağrı kodu, ülke, hex, hız km/sa] */
+export type Ucak = [number, number, number, number, string, string, string, number];
 let openskyToken: { deger: string; bitis: number } | null = null;
 async function openskyBaslik(f: F): Promise<Record<string, string>> {
   const id = process.env.OPENSKY_CLIENT_ID?.trim(), sir = process.env.OPENSKY_CLIENT_SECRET?.trim();
@@ -162,7 +166,7 @@ export function openskyAyristir(j: any, enFazla = 5000): Ham<Ucak> {
   const havada: Ucak[] = [];
   for (const s of j.states ?? []) {
     if (s[8] === true || typeof s[6] !== 'number' || typeof s[5] !== 'number') continue; // yerde ya da konumsuz
-    havada.push([s[6], s[5], Number(s[10]) || 0, Math.round(Number(s[13] ?? s[7]) || 0), String(s[1] ?? '').trim(), String(s[2] ?? '')]);
+    havada.push([s[6], s[5], Number(s[10]) || 0, Math.round(Number(s[13] ?? s[7]) || 0), String(s[1] ?? '').trim(), String(s[2] ?? ''), String(s[0] ?? '').toLowerCase(), Math.round((Number(s[9]) || 0) * 3.6)]);
   }
   const tr = havada.filter(u => icinde(BOLGE.turkiye, u[0], u[1])).length;
   // Dünya görünümü: eşit adımlı örnekleme (deterministik); Türkiye'dekiler her zaman kalır
@@ -181,6 +185,11 @@ export function openskyAyristir(j: any, enFazla = 5000): Ham<Ucak> {
 /** [lat, lon, frp (MW)] */
 export type Yangin = [number, number, number];
 export const firmsUrl = (anahtar: string, uydu = 'VIIRS_SNPP_NRT') => `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(anahtar)}/${uydu}/world/1`;
+/** Anahtarsız, herkese açık son 24 saat dosyaları (NASA FIRMS "active fire data") */
+export const FIRMS_ACIK = [
+  'https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv',
+  'https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-21-viirs-c2/csv/J2_VIIRS_C2_Global_24h.csv',
+];
 
 export function firmsAyristir(csv: string, enFazla = 6000): Ham<Yangin> {
   const satir = csv.trim().split('\n');
@@ -302,10 +311,20 @@ export const KATMAN = {
   }),
   yangin: new Katman<Yangin>('yangin', 'NASA FIRMS', sn('yangin', 900), async f => {
     const k = process.env.NASA_FIRMS_MAP_KEY?.trim();
-    if (!k) throw new Error('NASA_FIRMS_MAP_KEY yok (.env)');
-    const r = await f(firmsUrl(k), { signal: AbortSignal.timeout(Math.max(zamanAsimi(), 15_000)) }); // dünya CSV'si birkaç MB
-    if (!r.ok) throw new Error(`FIRMS HTTP ${r.status}`);
-    return firmsAyristir(await r.text(), Number(ayar().goz?.en_fazla_yangin) || 6000);
+    const enFazla = Number(ayar().goz?.en_fazla_yangin) || 6000;
+    // Anahtar yoksa NASA'nın herkese açık 24 saatlik dosyaları (anahtarsız; NOAA-20, yedek NOAA-21)
+    const adresler = k ? [firmsUrl(k)] : FIRMS_ACIK;
+    let son: Error | null = null;
+    for (const u of adresler) {
+      try {
+        const r = await f(u, { signal: AbortSignal.timeout(Math.max(zamanAsimi(), 25_000)) }); // dünya CSV'si birkaç MB
+        if (!r.ok) throw new Error(`FIRMS HTTP ${r.status}`);
+        const h = firmsAyristir(await r.text(), enFazla);
+        if (!h.items.length && !k) throw new Error('FIRMS dosyası boş');
+        return h;
+      } catch (e) { son = e as Error; }
+    }
+    throw son ?? new Error('FIRMS alınamadı');
   }),
   uydu: new Katman<Uydu>('uydu', 'CelesTrak', sn('uydu_tle', 21600), async f => {
     const al = async (q: string, grup: Uydu['grup']) => {
@@ -316,7 +335,8 @@ export const KATMAN = {
     const ist = (await al('GROUP=stations', 'istasyon')).filter(u => /^ISS \(ZARYA\)|^CSS \(TIANHE\)/.test(u.ad));
     const turk = (await Promise.all(TURK_ADLAR.map(n => al(`NAME=${n}`, 'turk').catch(() => [] as Uydu[])))).flat().filter(u => !ESKI_TURK.test(u.ad) && !/ELARASAT/.test(u.ad));
     if (!ist.length && !turk.length) throw new Error('CelesTrak boş döndü');
-    return { kaynak: 'CelesTrak', items: [...ist, ...turk], summary: { uydu_sayisi: ist.length + turk.length, turk_uydu: turk.length } };
+    const kat = await aktifUydular(f).catch(() => null); // aktif uydu sayısı (ayrı önbellek; yoksa yalnızca izlenenler)
+    return { kaynak: 'CelesTrak', items: [...ist, ...turk], summary: { uydu_sayisi: kat?.toplam ?? ist.length + turk.length, aktif_uydu: kat?.toplam ?? null, starlink: kat?.starlink ?? null, turk_uydu: turk.length } };
   }),
   haber: new Katman<HaberNoktasi>('haber', 'Haber modu', sn('haber', 300), async () => {
     const s = await newsSnapshot();
@@ -342,5 +362,31 @@ export const KATMAN = {
     if (!r.ok) throw new Error(`Open-Meteo HTTP ${r.status}`);
     return havaAyristir(await r.json(), sehirler);
   }),
+  askeri: new Katman<Hava & { bolge: string }>('askeri', 'adsb.lol', sn('askeri', 60), async f => {
+    const h = await askeriGetir(f);
+    return askeriOzet(h);
+  }),
+  // Kameraların yeri seyrek değişir: 6 saatte bir. Bölge: Türkiye ve çevresi (kuzey, doğu, güney, batı).
+  // İki kaynak: Windy Webcams (Türkiye ve çevresi) + YouTube canlı kamera yayınları (Türkiye). Biri düşerse diğeri gösterilir.
+  kamera: new Katman<KameraNokta>('kamera', 'Windy Webcams · YouTube', sn('kamera', 43200), async f => {
+    const kutu = (ayar().goz?.kamera_bolgesi as [number, number, number, number] | undefined) ?? [43.5, 45, 35.5, 25.5];
+    const [w, y] = await Promise.allSettled([bolgeKameralari(f, kutu), ytKameralar(f)]);
+    const wl = w.status === 'fulfilled' ? w.value.kameralar : [];
+    const yl: KameraNokta[] = y.status === 'fulfilled' ? y.value.map(k => ({ id: k.id, ad: k.ad, lat: k.lat, lon: k.lon, sehir: k.yer || null, ulke: 'Türkiye', t: null, kaynak: 'youtube' as const, canli: true, kanal: k.kanal, konum: k.konum })) : [];
+    if (!wl.length && !yl.length) throw new Error([w, y].map(r => (r.status === 'rejected' ? (r.reason as Error).message : '')).filter(Boolean).join(' · ') || 'kamera yok');
+    const kaynak = [wl.length ? 'Windy Webcams' : '', yl.length ? 'YouTube' : ''].filter(Boolean).join(' · ');
+    return { kaynak, items: [...wl, ...yl], summary: { kamera_sayisi: wl.length + yl.length, windy: wl.length, youtube: yl.length, canli: wl.filter(k => k.canli).length + yl.length, bolge_toplam: w.status === 'fulfilled' ? w.value.toplam : null } };
+  }),
 };
 export const KATMAN_ADLARI = Object.keys(KATMAN) as KatmanAdi[];
+
+/** Askerî uçaklar: dünya sayısı, Karadeniz'dekiler, keşif/gözetleme uçakları */
+export function askeriOzet(h: Hava[]): Ham<Hava & { bolge: string }> {
+  const items = h.map(x => ({ ...x, bolge: bolgeAdi(x.lat, x.lon) }));
+  const kd = items.filter(x => karadenizde(x.lat, x.lon));
+  return {
+    kaynak: 'adsb.lol',
+    items,
+    summary: { mil_now: items.length, recon_now: items.filter(x => x.kesif).length, mil_blacksea: kd.length, recon_blacksea: kd.filter(x => x.kesif).length },
+  };
+}

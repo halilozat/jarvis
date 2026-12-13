@@ -98,6 +98,11 @@ ok('Komut: Ultron, dünyayı göster', ultronKomutu('Ultron, dünyayı göster',
 ok("Komut: Ultron'un gözünü aç", ultronKomutu("Ultron'un gözünü aç", null)?.tip === 'goz');
 ok("Komut: Jarvis'i geri getir (açıkken)", ultronKomutu("Jarvis'i geri getir", 'goz')?.tip === 'kapat');
 ok("Komut: Jarvis'i geri getir (kapalıyken yok sayılır)", ultronKomutu("Jarvis'i geri getir", null) === null);
+ok('Komut: Ultron, gözlerini aç', ultronKomutu('Ultron, gözlerini aç', null)?.tip === 'goz' && ultronKomutu('ultron gözlerini aç', null)?.tip === 'goz');
+ok('Komut: yanlış duyulan "Ultra uyan" da Savaş Modu', ultronKomutu('Ultra uyan', null)?.tip === 'savas' && ultronKomutu('Altron uyan', null)?.tip === 'savas');
+ok('Komut: "Ultra, gözlerini aç" / "Ultra\'nun gözünü aç" Göz', ultronKomutu('Ultra, gözlerini aç', null)?.tip === 'goz' && ultronKomutu("Ultra'nun gözünü aç", null)?.tip === 'goz');
+ok('Komut: "ultra hd film aç" Ultron değil', ultronKomutu('ultra hd film aç', null) === null && ultronKomutu('Jarvis uyan', null) === null);
+ok('Komut: Göz açıkken "gözlerini aç" Göz\'e kalır (kamera duvarı)', ultronKomutu('Ultron, gözlerini aç', 'goz') === null);
 ok('Komut: alakasız söz', ultronKomutu('Bugün hava nasıl?', null) === null);
 
 console.log(`\n${n - fail}/${n} geçti`);

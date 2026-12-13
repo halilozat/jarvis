@@ -757,10 +757,10 @@ Her cümle, önceki ve sonraki cümle bağlam olarak verilerek seslendirilir; b�
 
 Jarvis 5 dakika boşta kalınca (*Ayarlar → Uyanış → Boşta kalınca uyku*) ya da **S** tuşuyla uyku moduna geçer. Ekran neredeyse siyahtır, ortada nefes alan bir nokta vardır. Uyandırmak için:
 
-1. **İki kez alkışlayın.** Mikrofon yalnızca *dinleyici cihazda* açıktır (varsayılan masaüstü). Nokta büyür, etrafında dinleme halkası belirir.
-2. **4 saniye içinde "uyan Jarvis" deyin.** Tüm cihazlar aynı anda açılır: çekirdek parlar, halkalar sırayla çizilir, gerçek sistem kontrolleri (RouteLLM gecikmesi, haber kaynakları, bağlı cihazlar) görünür, paneller içeri kayar. Karşılama ("Günaydın / İyi günler / İyi akşamlar efendim") yalnızca *karşılayan cihazdan* çalar; diğer cihazlar altyazıyı gösterir.
+1. **Bir kez alkışlayın** (iki alkış da olur). Mikrofon yalnızca *dinleyici cihazda* açıktır (varsayılan masaüstü). Nokta büyür, etrafında dinleme halkası belirir.
+2. **5 saniye içinde "uyan Jarvis" deyin** (ya da "Ultron, gözlerini aç" / "Ultron uyan"). Tüm cihazlar aynı anda açılır: çekirdek parlar, halkalar sırayla çizilir, gerçek sistem kontrolleri (RouteLLM gecikmesi, haber kaynakları, bağlı cihazlar) görünür, paneller içeri kayar. Karşılama ("Günaydın / İyi günler / İyi akşamlar efendim") yalnızca *karşılayan cihazdan* çalar; diğer cihazlar altyazıyı gösterir.
 
-Komut gelmezse sessizce uykuya döner. Tek alkış, konuşma, müzik, kapı sesi ve Jarvis'in kendi sesi tetiklemez.
+Komut gelmezse sessizce uykuya döner. Alkış yalnızca dinlemeyi başlatır; uyanmak için söz gerekir, bu yüzden yanlışlıkla duyulan bir ses Jarvis'i açmaz. Konuşma, müzik ve Jarvis'in kendi sesi dinlemeyi başlatmaz.
 
 - **Modlar:** alkış + "uyan Jarvis" (varsayılan) · yalnızca alkış · yalnızca "uyan Jarvis".
 - **Uyanış stili: Atölye** (Ayarlar → Uyanış → Uyanış stili): ekran karanlık kalır, özgün bir açılış müziği başlar ve her parmak şıklatmasında (ya da alkışta) bir modül grubu yanar: reaktör, sol sütun, sağ sütun, küre ve alt çubuk. Şıklatma duyulmazsa her aşama 2 sn'de kendisi geçer; `Boşluk` ya da ekrana dokunmak da bir sonrakini açar. Jarvis karşılamaya başlarken müzik kesilir. Şıklatma, müzik çalarken de duyulsun diye ayrı bir algılayıcıyla (2–9 kHz'de ani, kısa patlama) aranır; müzik açılış boyunca 2 kHz'in altında tutulur.
@@ -959,7 +959,7 @@ Jarvis'in yanına ikinci bir yapay zekâ karakteri, **Friday** gelir: şüpheci,
 - **Ses:** Sabit replikler ilk açılışta üretilir ve `scenes/ultron/audio/` altında saklanır; metin ya da ses değişmedikçe yeniden üretilmez (git'e girmez). Ultron'a hafif perde düşürme, metalik halka ve kısa yankı uygulanır. Jarvis 5. ve 6. vuruşta bit-crush ve kesilmelerle bozulur; son repliği yavaşlayıp kopar. Müzik ve efektler (drone, riser, ritim, "boom", cızırtı, glitch, kalkan) tamamen sentezle üretilir; seslendirme sırasında müzik kısılır.
 
 **B · Ultron'un Gözü (gerçek veriyle çalışan araç)**
-- **Aç:** "Ultron, dünyayı göster" / "Ultron'un gözünü aç" · `?ultron=goz`. Turuncu bir 3D dünya küresi döner, katmanlar tek tek yanar ve Ultron 20–30 sn'lik açılış anlatımını yapar.
+- **Aç:** "Ultron, dünyayı göster" / "Ultron'un gözünü aç" · `?ultron=goz`. Kırmızı bir 3D dünya küresi döner, katmanlar tek tek yanar ve Ultron yalnızca selam verir ("Tüm dünyayı görüyorum."). Bilgi, sorulunca ya da bir hedefe tıklanınca gelir.
 - **Sorular:**
   - "Türkiye'de şu an ne oluyor?"
   - "Çevremde ne var?"
@@ -987,7 +987,77 @@ Jarvis'in yanına ikinci bir yapay zekâ karakteri, **Friday** gelir: şüpheci,
 
 Katmanlar yalnızca panel açıkken sorgulanır; her isteğin zaman aşımı 5 sn'dir. Bir kaynak çökerse son başarılı veri "ESKİ VERİ" etiketiyle kalır. Her satırda kaynak ve saat yazar (ör. `USGS · 13:42`).
 
+**Ultron Karargâhı (arayüz)**
+
+Ultron'un Gözü bir komuta merkezi düzeninde açılır. Düzen fikri [World Monitor](https://www.worldmonitor.app/)'dan esinlenmiştir. World Monitor AGPL-3.0 lisanslıdır ve ondan hiçbir kod, stil, ikon ya da görsel alınmamıştır; arayüz Jarvis için sıfırdan yazıldı.
+
+- **Kimlik:** siyah zemin, kırmızı (#ff2a2a / #8b0000) ve soluk beyaz. Başlıklar Rajdhani, sayılar ve koordinatlar JetBrains Mono. İnce tarama çizgileri ve köşe çerçeveleri var. Köşede `ULTRON · GÖZ · AÇIK`, sağ üstte UTC ve yerel saat görünür.
+- **Yatay (16:9):**
+  - **Ortada:** küre.
+  - **Üst şerit:** canlı sayaçlar (UÇAK, GEMİ, UYDU, DEPREM 24S, YANGIN, KAMERA). Değer değişince sayaç kısa bir an parlar. Her sayacın altında kaynağı yazar.
+  - **Sol panel:** lensler, katmanlar (simge, ad, canlı sayı, aç/kapa) ve görünüm (NORMAL · TERMAL · GECE GÖRÜŞÜ · CRT). Altında konum, kaynaklar ve ⌘K düğmeleri var.
+  - **Sağ:** saatli olay akışı (en fazla 8 satır; yeni olay üstten kayarak gelir). Altında dosya kartı ve ajan kartı.
+  - **Alt bant:** haber modundaki başlıklar yavaşça akar.
+- **Lensler:** Lens ilgili katmanları açar, diğerlerini kapatır ve küreyi o bölgeye döndürür.
+  - **DÜNYA:** bütün katmanlar açılır, küre serbest döner.
+  - **HAVA:** uçuşlar, askerî uçuşlar ve uydular.
+  - **DENİZ:** askerî uçuşlar (gemi verisi bağlı değil).
+  - **AFET:** depremler, yangınlar ve hava.
+  - **KAMERALAR:** Türkiye ve çevresindeki açık web kameraları (Windy Webcams), Türkiye'deki YouTube canlı kamera yayınları, depremler ve yangınlar.
+- **Dikey (9:16):** `?ui=dikey` ile ya da `V` ile açılır; ekran dikeyse kendiliğinden açılır. Yan paneller gizlenir ve aynı anda tek odak kalır:
+  - üstte 3–4 büyük sayaç, ortada küre ya da yakınlaştırılmış hedef;
+  - altta tek kart. Öncelik sırası: alarm → dosya kartı → geçiş kartı → ajan kartı → son 3 olay.
+  - Yazılar en az 28 birimdir (1080 genişliğe göre). Önemli hiçbir öğe alt 350 ve sağ 120 birime girmez (Instagram arayüzü). Yatay ekranda dikey mod, ortada 9:16 bir kutu olarak görünür.
+- **Gezinme:** Küreyi sürükleyerek döndürün; tekerlek, trackpad kıstırması ya da iki parmakla yakınlaşın. Yakınlaşınca ayrıntılı (Natural Earth 50m) kıyılar ve sınırlar gelir, deprem halkaları küçülür, ışıma azalır, uçak izleri solar. Önce büyük şehirlerin, daha yakında il merkezlerinin adları çıkar; üst üste binen ad yazılmaz.
+- **Tarama sahnesi:** Kilitlenince sağda bir tarama paneli açılır. Hedefin uydu görüntüsü (NASA GIBS, VIIRS NOAA-20 günlük gerçek renk; yoksa Blue Marble) kırmızı taramayla yakınlaşır ve netleşince gerçek renge döner. Altında yapılan sorgular satır satır yazılır (ör. `KAYNAK SORGUSU · adsb.lol OK`). Satırlar yalnızca gerçekten sorgulanan kaynakları söyler. Uçak ve uydu için radar taraması gösterilir. Uydu görüntüsü ~1,4°'lik karolarla istenir; hedefin yeri kaba ızgarada kalır.
+- **Ses efektleri:** tarama süpürmesi, sorgu cıvıltıları, kilit sesi, lens vızıltısı, kamera statiği, deprem alarmı ve ajan sinyali. Hepsi tarayıcıda Web Audio ile sentezlenir (ses dosyası yok). `M` ile kapatılır.
+- **Web kameraları (Windy Webcams + YouTube canlı yayınları):** Küredeki soluk beyaz noktalar anlık fotoğraf veren kameralardır. Parlak, kırmızı haleli noktalar canlı video verir. Birine tıklayın ya da deprem/yangın kartındaki **EN YAKIN KAMERA** düğmesine basın ("en yakın kamerayı aç" da çalışır). Önce statik görünür, sonra görüntü gelir:
+  - **Canlı video varsa doğrudan o oynar.** YouTube yayınları sessiz başlar (resmî gömme oynatıcı, youtube-nocookie). Windy'nin canlı kameralarında kamera sahibinin oynatıcısı açılır; oynat düğmesine basmak gerekebilir. Windy yayın sayfası açılır pencere açamaz (kum havuzu).
+  - **Canlı video yoksa** kameranın son fotoğrafı görünür. **ZAMAN ATLAMALI** ile Windy oynatıcısı açılır.
+  - Görüntüye ya da ⤢ düğmesine tıklayınca uygulamanın içinde büyür; boşluğa, **KÜÇÜLT** düğmesine ya da `Esc`'e basınca küçülür. Büyükken küçük pencerede ikinci bir akış açılmaz.
+  - Kilitli hedef yokken "en yakın kamerayı aç" ekran ortasına en yakın kameraya kilitlenir. Aynı mesafede canlı video, fotoğraftan önce gelir.
+  - **YouTube yayınları:** Türkiye'deki canlı kamera yayınları birkaç aramayla toplanır (`YOUTUBE_API_KEY`, 12 saatte bir; ~10 arama ≈ 1.000 birim). Haber kanalları, diziler, yabancı ve savaş bölgesi kameraları elenir. Yayın kendi konumunu veriyorsa o kullanılır. Vermiyorsa başlıktaki yer adı yalnızca Türkiye içinde aranır (Open-Meteo; ildeki eşleşme ya da il merkezi) ve kartta "konum başlıktan tahmini" yazar. Yer bulunamayan yayın küreye konmaz. Açarken yayının hâlâ canlı olduğuna bakılır.
+  - Atıf: Windy kameralarında "Webcams provided by windy.com", YouTube'da kanal adı. Kamera, hedefin (ya da ekran ortasının) yanında aranır; sizin konumunuz gönderilmez. Windy görüntü adresleri kısa ömürlüdür, her açılışta taze istenir.
+- **Uyanış (alkış ve şıklatma):** Ultron'un Gözü karanlıkta, uyuyan bir gözle açılır; altta özgün, karanlık bir müzik başlar.
+  - **Sözle açılış:** "Ultron, gözlerini aç" (ya da "Ultron'un gözünü aç") denince göz alkış beklemeden kendisi açılır; sonrası şıklatmalarla sürer. Jarvis uyurken alkış + "Ultron, gözlerini aç" Jarvis'in açılışını ve karşılamasını atlar, karanlıktan doğrudan Ultron'a geçer ("Ultron uyan" → Savaş Modu). Göz açıkken "gözlerini aç" kamera duvarını açar.
+  - **Alkış** (düğmeyle ya da adresle açıldıysa): kırmızı göz açılır, halkalar döner ("GÖZ AÇILIYOR"); göz kısa süre sonra ekrana dalar ve karanlıkta uzakta küçük bir küre belirir.
+  - **1. şıklatma:** küre büyüyerek yaklaşır, katmanlar yanar.
+  - **2. şıklatma:** üst şerit iner.
+  - **3. şıklatma:** sol panel kayarak gelir.
+  - **4. şıklatma:** sağ panel ve alt bant gelir, final vuruşu çalar, Ultron selam verir.
+  - Duyulan her vuruşta merkezden kırmızı bir dalga yayılır (algılandığını görürsün).
+  - Mikrofon yalnızca uyanış boyunca açıktır. İlk 1,5 saniye algılayıcılar odanın sesini öğrenir. Müziğin kendi vuruşunun hoparlörden dönen yankısı (vuruştan sonraki 150 ms) ve aşama geçişindeki "braam" (0,5 sn) şıklatma sayılmaz. Duyulmazsa her aşama 10 saniye sonra kendiliğinden geçer. `Boşluk`, `Enter`, `→` ya da dokunma ilerletir, `Esc` atlar. Savaş Modu'ndan geçişte ve `?giris=0` ile uyanış olmaz.
+  - **Müzik:** Web Audio ile üretilir (dosya ya da telifli parça yok): 84 BPM, Do minör/Frig renk; gümbürtü, "braam", kalp atışı, davul. Uyanış boyunca kısık çalar, 1,5 kHz üstü kesilir ve ataklar yavaştır ki şıklatmayı bastırmasın. Sonra kalp atışı susar ve zar zor duyulan bir arka plan döngüsüne geçer (Cm–Ab–Db–G); Ultron konuşurken daha da kısılır. "müziği kapat" / "müziği aç" ya da `M` (efektlerle birlikte).
+- **Uydu görüntüsü ve dalış:** Küre gerçek uydu görüntüsüyle açılır; Ultron'un kırmızı halesi ve hologram çizgileri üstünde kalır. Uzaktan NASA Blue Marble görünür. Yaklaştıkça NASA GIBS üzerinden Landsat WELD (2000, 30 m) karoları yüklenir ve kıyılar, Boğaz, vadiler seçilir. Bu arşiv görüntüsüdür, canlı değildir; kaynak ekranda yazar.
+  - "Boğaz'a in", "Trabzon'a dal", "İzmir'e alçal": yörüngeden şehre 4–5 saniyelik dalış. Kamera alçaldıkça ufka doğru eğilir.
+  - Sol altta irtifa, koordinat ve çözünürlük göstergesi var. Karolar yüklenirken "GÖRÜNTÜ İYİLEŞTİRİLİYOR" yazar.
+  - "uydu görüntüsünü kapat" / "hologram görünümü" ya da `U` tuşu yalnızca hologramı bırakır.
+  - Görüntüler NASA GIBS'ten anahtarsız gelir ve ticari kullanıma açıktır. Landsat'ta verisi olmayan açık deniz saydam kalır; altında Blue Marble görünür.
+- **Kamera duvarı:** "kamera duvarı", "gözlerini aç" ya da `G`. Şu an canlı olan 9 YouTube kamerası 3×3 ızgarada karıncalanmayla tek tek açılır, her yerden bir tane. Her hücrede CAM numarası, yer, akan saat ve ● CANLI yazar. Bir hücreye tıklayınca duvar kapanır ve o kameraya kilitlenilir. `Esc` ya da "duvarı kapat" ile kapanır. Yayınlar açılmadan önce hâlâ canlı mı diye bakılır; canlı yayın yoksa bunu söyler.
+- **Kokpit:** Bir uçağa kilitliyken "kokpite geç" ya da `K`. Kamera uçağın arkasına ve biraz üstüne geçer, uçağın gittiği yöne bakar. Ekran kokpit camının ardından görünür: dikmeler, torpido, sönük ekranlar, gökyüzü ve ufuk pusu. Girişte kabin çanı çalar, kokpitteyken motor uğultusu sürer (`M` ile susar; sesler Web Audio ile üretilir, dosya yok). Ufuk çizgisi, yön şeridi, hız ve irtifa kutuları, kod ve rota görünür; diğer katmanlar gizlenir. Bunlar ADS-B'den gelen gerçek değerlerdir; görüntü uydu karosudur, uçağın kendi kamerası değildir. `Esc`, "kokpitten çık" ya da düğmeyle çıkılır; uçağa kilit korunur. Kilit yokken "Önce bir uçağa kilitlen" der.
+- **Sinyal alarmı:** "sinyal tara" ya da "askerî uçakları tara" askerî katmana bakar. Önce Karadeniz'deki keşif uçağını, sonra Karadeniz'deki herhangi bir askerî uçağı, sonra Türkiye'ye en yakın keşif uçağını, en son en yakın askerî uçağı seçer. Ekran kırmızı yanıp söner, "SİNYAL YAKALANDI · çağrı kodu · tanım · bölge" daktiloyla yazılır, sonra küre o uçağa kilitlenir. Karadeniz boşsa bunu açıkça söyler; askerî sinyal yoksa uydurmaz. Karadeniz nöbetindeki askerî olaylar da aynı alarmla gelir.
+- **Hedef ve dosya kartı:** Bir uçağa, uyduya, depreme, yangına ya da kameraya tıklayın ya da sesle seçin. Küre hedefe döner, kırmızı kilit çerçevesi kapanır (`HEDEF KİLİTLENDİ`) ve koordinat harf harf yazılır. Dosya kartı daktilo efektiyle dolar: başlık (ör. `THY1979 · İSTANBUL → LONDRA`), alanlar, kaynak ve saat. Kaynağı ya da zamanı olmayan alan gösterilmez. Hedefler yalnızca nesne ve olaylardır; kişi arama, yüz tanıma ya da birini takip etme yoktur.
+- **Analist komutları** (sesle ya da yazarak). Ultron her eyleme tek kısa cümleyle karşılık verir ve cümledeki her sayı ekrandaki veriyle doğrulanır; tutmayan sayı söylenmez.
+  - Yer: "Boğaz'a dön", "Karadeniz'e odaklan", "Tokyo'ya dön" (yer adı Open-Meteo ile aranır), "dünyaya dön". "in", "dal", "alçal" ve "yaklaş" yörüngeden dalış yapar.
+  - Sahne: "kamera duvarı", "kokpite geç", "sinyal tara", "uydu görüntüsünü kapat".
+  - Lens ve olay: "afet lensi", "son 24 saatin depremlerini göster".
+  - Görünüm: "gece görüşü", "termal", "CRT".
+  - Hedef: "evimin üstündeki uçağı bul", "en yakın kamerayı aç" (kilitli hedefin, yoksa ekran ortasının yanındaki kamera; anahtar yoksa bunu açıkça söyler).
+  - Ajan ve bilgi: "ajanı sahaya gönder: <görev>", "kaynakları göster".
+  - Olayı araştır: bir depreme odaklandıktan sonra ("En yakın depremi bul", ya da gelen deprem alarmı) "bu depremle ilgili her şeyi araştır" ya da "ajanlarımı sahaya gönder". Ultron "Ajanlarımı sahaya gönderiyorum." der ve araştırmayı kendisi yapar (Abacus gerekmez, anahtarsız): depremden sonra 60 km içindeki artçılar (AFAD/Kandilli katmanı), USGS kataloğundan bölgede 1900'den beri M5 üstü depremler, depremden sonra çıkan basın başlıkları (Google News). Kart en az 8 sn sahada kalır, sonra RAPOR GELDİ ve Ultron özeti söyler. Rapordaki her sayı koddan gelir; model yazmaz.
+  - Diğer bütün sorular eskisi gibi çalışır.
+- **Komut paleti (⌘K / Ctrl+K):** lensler, katmanlar, görünümler, hazır hedefler, yerler, uçuş kodu araması (ör. `THY`), şehir araması ve ajan görevi. Ok tuşlarıyla seçilir, Enter ile çalıştırılır.
+- **Ajan görevi (Abacus AI Agent):** "ajanı sahaya gönder: <görev>" yazın ya da söyleyin. Sağ altta `AJAN SAHADA` kartı açılır: görev, durum (GÖNDERİLDİ → ÇALIŞIYOR → RAPOR GELDİ) ve geçen süre.
+  - Görev panoya kopyalanır. `server/.env` içindeki `ABACUS_AGENT_URL` (https) ayrı bir pencerede açılır; açılır pencere engellenirse karttaki düğmeyle açılır.
+  - Ajanın raporunu **RAPOR YAPIŞTIR** ile karta ekleyin. Jarvis rapor üretmez; kart yalnızca yapıştırılan raporu gösterir.
+- **Kısayollar:** `⌘K` palet · `V` dikey/yatay · `L` temiz kayıt modu (geliştirici öğeleri ve imleç gizlenir) · `M` efekt sesleri · `1–4` görünüm · `U` uydu görüntüsü/hologram · `G` kamera duvarı · `K` kokpit (uçağa kilitliyken) · `Esc` kokpitten çık / kilidi bırak / kapat.
+- **Bağlı olmayan katmanlar:** Projede gemi (AIS) kaynağı yoktur; sayacı sayı yerine **BAĞLI DEĞİL** gösterir. `WINDY_WEBCAMS_API_KEY` yoksa kamera katmanı **VERİ YOK** gösterir ve kamera düğmesi pasiftir.
+- **Kaynaklar menüsü:** Sol paneldeki **KAYNAKLAR** düğmesi her katmanın kaynağını ve lisansını listeler. Atıflar:
+  - [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (MIT): canlı katmanlar ve görünüm filtreleri fikri için ilham.
+  - [World Monitor](https://www.worldmonitor.app/) (AGPL-3.0): yalnızca düzen fikri.
+
 **Ücretsiz anahtarlar** (`server/.env`)
+- **Windy Webcams:** api.windy.com/keys → giriş yapın → anahtar oluşturun (Webcams API) → `WINDY_WEBCAMS_API_KEY`. Etkinleşmesi birkaç dakika sürebilir. Ücretsiz katmanda görüntü adresleri ~10–15 dakika geçerlidir.
 - **NASA FIRMS:** firms.modaps.eosdis.nasa.gov → "MAP KEY" → e-postanızla isteyin → `NASA_FIRMS_MAP_KEY`.
 - **OpenSky (isteğe bağlı):** opensky-network.org'da hesap açın → Account → API Client oluşturun → `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`. Anahtarsız da çalışır ama günlük kota düşüktür (dünya sorgusu 4 kredi, günde 400 kredi), bu yüzden anahtarsızken uçuşlar 90 sn'de bir yenilenir.
 - **URLhaus (isteğe bağlı):** abuse.ch hesabından Auth-Key → `URLHAUS_AUTH_KEY` ve `URLHAUS_ENABLED=true`.
@@ -1018,8 +1088,9 @@ Kayıt **temiz plakadır**: altyazı yok, ses ayrı; altyazıyı kurguda kendini
 - zaman çizelgesinin kayması ve replik–görsel olay senkronu (±100 ms),
 - `durum(t)` determinizmi,
 - sahne sonrası sekmelerin birebir eski hâli.
+- Karargâh arayüzü (`web/src/ultron/goz/karargah.test.ts`): lens → katman eşlemesi, dikeyde tek odak kuralı, her sayacın bir kaynağa bağlı olması, dosya kartlarında kaynak ve zaman, Ultron cümlelerindeki sayıların veriyle doğrulanması, analist komutlarının mevcut komutları ezmemesi.
 
-Ülke sınırları verisi `npm run ultron:sinirlar` ile üretilir (Natural Earth, kamu malı).
+Ülke sınırları verisi `npm run ultron:sinirlar`, yakın plandaki ayrıntılı kıyı ve sınırlar `npm run ultron:detay` ile üretilir (Natural Earth, kamu malı).
 
 ### Fotoğraflar
 

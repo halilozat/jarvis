@@ -13,7 +13,7 @@
   "kalite": { "hedefFps": 60, "dusurEsik": 45, "kayitFps": 30 },
   "tohum": 20251126,
   "goz": {
-    "yenileme_sn": { "deprem_dunya": 60, "deprem_tr": 60, "ucus": 30, "ucus_anahtarsiz": 90, "yangin": 900, "uydu_tle": 21600, "haber": 300, "siber": 900, "hava": 1800 },
+    "yenileme_sn": { "deprem_dunya": 60, "deprem_tr": 60, "ucus": 30, "ucus_anahtarsiz": 90, "yangin": 900, "uydu_tle": 21600, "haber": 300, "siber": 900, "hava": 1800, "askeri": 60 },
     "zaman_asimi_ms": 5000,
     "yeniden_deneme": 1,
     "en_fazla_ucak": 5000,

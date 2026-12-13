@@ -129,7 +129,7 @@ initLab(broadcast);
 initGok(broadcast);
 initBekci(broadcast);
 initToplanti(broadcast, { jarvisSes: () => currentVoice() });
-initUltron({ jarvisSes: () => currentVoice() });
+initUltron({ jarvisSes: () => currentVoice(), broadcast });
 initNewsCenter(broadcast);
 initAdvisor(broadcast);
 initLibrary(broadcast);

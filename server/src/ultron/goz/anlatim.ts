@@ -3,11 +3,45 @@
 // yazıyla) varsa çıktı reddedilir ve şablon cümlelere düşülür. LLM yoksa (demo) doğrudan şablon.
 import type { Ozet } from './katmanlar.js';
 
-export type Konu = 'acilis' | 'turkiye' | 'cevre' | 'deprem' | 'iss' | 'turksat' | 'ucus' | 'siber' | 'tehlike' | 'yangin' | 'hava';
+export type Konu = 'acilis' | 'turkiye' | 'cevre' | 'deprem' | 'iss' | 'turksat' | 'ucus' | 'siber' | 'tehlike' | 'yangin' | 'hava'
+  | 'gecis' | 'tepem' | 'askeri' | 'uydular' | 'son_deprem';
+/** Hedef/kilit konuları: anlatım her zaman şablondan (saat, rota, irtifa birebir; LLM gecikmesi yok) */
+export const KESIN_KONULAR: Konu[] = ['gecis', 'tepem', 'askeri', 'uydular', 'son_deprem'];
 
 const tr = (x: number) => x.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const n = (o: Ozet, k: string) => (typeof o[k] === 'number' ? (o[k] as number) : null);
 const s = (o: Ozet, k: string) => (typeof o[k] === 'string' && o[k] ? (o[k] as string) : null);
+const buyukHarf = (x: string) => x.charAt(0).toLocaleUpperCase('tr') + x.slice(1);
+
+// ---------------------------------------------------------------- Türkçe ekler (özel adlar: kesme işaretiyle)
+
+const UNLU = /[aeıioöuü]/gi;
+const BIRLER = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
+const ONLAR = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
+/** Sondaki sayının okunuşundaki son kelime ("21:47" → yedi, "21:40" → kırk, "21:00" → bir, "1979" → dokuz, "10.620" → yirmi) */
+export function okunusSonu(ad: string): string {
+  const x = ad.trim();
+  const saat = x.match(/(\d{1,2}):(\d{2})$/);
+  const rakam = saat ? (saat[2] === '00' ? saat[1] : saat[2]) : x.match(/(\d[\d.]*)$/)?.[1]?.replace(/\./g, '');
+  if (rakam == null) return x.split(/\s+/).at(-1)!.toLocaleLowerCase('tr');
+  const n = Number(rakam);
+  if (n === 0) return 'sıfır';
+  if (n % 10) return BIRLER[n % 10];
+  if (n % 100) return ONLAR[(n % 100) / 10];
+  if (n % 1000) return 'yüz';
+  if (n % 1_000_000) return 'bin';
+  return 'milyon';
+}
+const sonUnlu = (ad: string) => (okunusSonu(ad).match(UNLU) ?? ['e']).at(-1)!.toLocaleLowerCase('tr');
+const kalin = (u: string) => 'aıou'.includes(u);
+const sertSessiz = (ad: string) => /[çfhkpsşt]$/i.test(okunusSonu(ad));
+const unluyleBiter = (ad: string) => /[aeıioöuü]$/i.test(okunusSonu(ad));
+/** -den/-dan/-ten/-tan */
+export const ekDen = (ad: string) => `${ad}'${sertSessiz(ad) ? 't' : 'd'}${kalin(sonUnlu(ad)) ? 'an' : 'en'}`;
+/** -e/-a/-ye/-ya */
+export const ekE = (ad: string) => `${ad}'${unluyleBiter(ad) ? 'y' : ''}${kalin(sonUnlu(ad)) ? 'a' : 'e'}`;
+/** -de/-da/-te/-ta (yalnızca ek; saat gibi) */
+export const ekDe = (ad: string) => `${sertSessiz(ad) ? 't' : 'd'}${kalin(sonUnlu(ad)) ? 'a' : 'e'}`;
 
 /** Şablon cümleler: LLM'siz çalışma ve reddedilen çıktı için. Yalnızca verisi olan cümleler kurulur. */
 export function sablon(konu: Konu, o: Ozet): string {
@@ -60,6 +94,47 @@ export function sablon(konu: Konu, o: Ozet): string {
     case 'hava':
       ekle(n(o, 'weather_alerts') != null, () => `Büyük şehirlerde ${tr(n(o, 'weather_alerts')!)} hava uyarısı var.`);
       break;
+    case 'gecis': {
+      const gorunur = s(o, 'pass_visible') === 'evet';
+      if (!s(o, 'pass_time')) break;
+      const dk = n(o, 'pass_in_min');
+      const ne = dk != null && dk <= 180 ? ` ${dk === 0 ? 'Şu an' : `${tr(dk)} dakika sonra`}.` : '';
+      if (gorunur) {
+        c.push(`Uzay İstasyonu ${s(o, 'pass_day')} saat ${s(o, 'pass_time')}'${ekDe(s(o, 'pass_time')!)} ${s(o, 'home_city') ?? 'bulunduğun yer'} üzerinden geçecek.${ne}`);
+        c.push(`${buyukHarf(s(o, 'pass_from')!)} yönünden yükselecek, ${s(o, 'pass_to')} yönünde kaybolacak. En yüksek ${tr(n(o, 'pass_max_el')!)} derece, ${tr(n(o, 'pass_dur_min')!)} dakika görünür.`);
+        c.push(n(o, 'pass_max_el')! >= 40 ? 'Gökyüzündeki en parlak hareketli nokta o olacak. Yanıp sönmez, süzülür.' : 'Alçaktan geçecek; ufku açık bir yerden bak.');
+      } else {
+        c.push(`Önümüzdeki 48 saatte çıplak gözle görülebilecek bir geçiş yok.`);
+        c.push(`Sıradaki geçiş ${s(o, 'pass_day')} saat ${s(o, 'pass_time')}'${ekDe(s(o, 'pass_time')!)}, ama gökyüzü aydınlık ya da istasyon Dünya'nın gölgesinde olacak.`);
+      }
+      break;
+    }
+    case 'tepem':
+      ekle(n(o, 'overhead_count') === 0, () => `${buyukHarf(s(o, 'home_city') ?? 'bulunduğun yer')} üzerinde şu an ${tr(n(o, 'radius_km')!)} kilometre içinde uçak yok.${s(o, 'target_callsign') ? ` En yakınına kilitlendim: ${s(o, 'target_callsign')}${s(o, 'target_type') ? `, ${s(o, 'target_type')}` : ''}.` : ' Gökyüzü boş.'}`);
+      ekle((n(o, 'overhead_count') ?? 0) > 0, () => `Başının üstünde, ${tr(n(o, 'radius_km')!)} kilometre içinde ${tr(n(o, 'overhead_count')!)} uçak var. Hedef kilitlendi: ${s(o, 'target_callsign') ?? 'çağrı kodu yok'}${s(o, 'target_type') ? `, ${s(o, 'target_type')}` : ''}.`);
+      ekle(s(o, 'target_from') && s(o, 'target_to'), () => `${ekDen(s(o, 'target_from')!)} ${ekE(s(o, 'target_to')!)} gidiyor.`);
+      ekle(n(o, 'target_alt'), () => `${tr(n(o, 'target_alt')!)} metrede, saatte ${tr(n(o, 'target_speed') ?? 0)} kilometre hızla; sana ${tr(n(o, 'target_km')!)} kilometre uzakta.`);
+      break;
+    case 'askeri': {
+      const kd = s(o, 'bs_found') === 'evet';
+      const tur = s(o, 'target_recon') === 'evet' ? 'bir keşif uçağı' : 'askerî bir uçak';
+      if (kd && s(o, 'target_desc')) {
+        c.push(`${s(o, 'target_region')} üzerinde ${tur}: ${s(o, 'target_desc')}${s(o, 'target_callsign') ? `, çağrı kodu ${s(o, 'target_callsign')}` : ''}.`);
+        ekle(n(o, 'target_alt'), () => `${tr(n(o, 'target_alt')!)} metrede uçuyor. Sinyalini kendisi açık bırakmış; ben sadece dinliyorum.`);
+      } else {
+        ekle(n(o, 'mil_now') != null, () => `Karadeniz üzerinde şu an sinyali açık askerî uçak yok. Dünyada ${tr(n(o, 'mil_now')!)} askerî uçak görüyorum; ${tr(n(o, 'recon_now') ?? 0)} tanesi keşif ya da gözetleme uçağı.`);
+        ekle(s(o, 'target_desc'), () => `Sana en yakını ${s(o, 'target_region')} üzerinde: ${s(o, 'target_desc')}${s(o, 'target_callsign') ? `, çağrı kodu ${s(o, 'target_callsign')}` : ''}.`);
+      }
+      break;
+    }
+    case 'uydular':
+      ekle(n(o, 'sats_active'), () => `Yörüngede ${tr(n(o, 'sats_active')!)} aktif uydu var${n(o, 'sats_starlink') ? `; ${tr(n(o, 'sats_starlink')!)} tanesi Starlink` : ''}.`);
+      ekle(n(o, 'sats_above'), () => `Şu an ${s(o, 'home_city') ?? 'bulunduğun yerin'} ufkunun üstünde ${tr(n(o, 'sats_above')!)} uydu var. Hiçbirini görmüyorsun. Onlar seni görüyor.`);
+      break;
+    case 'son_deprem':
+      ekle(s(o, 'last_quake_place'), () => `Türkiye'deki son deprem ${n(o, 'last_quake_min') === 0 ? 'az önce' : `${tr(n(o, 'last_quake_min')!)} dakika önce`} oldu: ${s(o, 'last_quake_place')}. Büyüklüğü ${tr(n(o, 'last_quake_mag')!)}, derinliği ${tr(n(o, 'last_quake_depth')!)} kilometre.`);
+      ekle(n(o, 'last_quake_km') != null, () => `${s(o, 'home_city') && s(o, 'home_city') !== 'bulunduğunuz yer' ? `${s(o, 'home_city')} şehrine` : 'Sana'} ${tr(n(o, 'last_quake_km')!)} kilometre uzakta.`);
+      break;
     case 'tehlike':
       ekle(s(o, 'danger_place'), () => `Şu an en riskli bölge: ${s(o, 'danger_place')}.`);
       ekle(n(o, 'danger_quakes'), () => `Son 24 saatte orada ${tr(n(o, 'danger_quakes')!)} güçlü deprem oldu${n(o, 'danger_max_mag') != null ? `, en büyüğü ${tr(n(o, 'danger_max_mag')!)}` : ''}.`);
@@ -76,7 +151,7 @@ export function sablon(konu: Konu, o: Ozet): string {
 
 const YAZIYLA = /(?<!\p{L})(iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz|bin|milyon|milyar|düzine|onlarca|yüzlerce|binlerce)(?!\p{L})/iu;
 /** Zaman pencereleri ve yarıçaplar: cümlede geçebilir ("son 24 saat", "100 kilometre") */
-const SABIT = new Set([1, 3, 24, 30, 100]);
+const SABIT = new Set([1, 3, 24, 30, 48, 100]);
 
 /** Metindeki sayılar (Türkçe biçim: 11.482 → 11482, 3,8 → 3.8) */
 export function sayilar(metin: string): number[] {
@@ -133,6 +208,9 @@ export async function anlat(konu: Konu, o: Ozet, llm: LlmCagri | null, soru?: st
 
 export type Niyet =
   | { tip: 'ac' } | { tip: 'kapat' } | { tip: 'konu'; konu: Konu }
+  | { tip: 'nobet'; hedef: 'karadeniz' | 'iss'; islem: 'ac' | 'kapat' }
+  | { tip: 'filtre'; mod: 'normal' | 'termal' | 'gece' }
+  | { tip: 'kilit'; islem: 'birak' | 'iss' }
   | { tip: 'katman'; islem: 'kapat' | 'ac' | 'sadece'; katman: string }
   | { tip: 'bilinmiyor' };
 
@@ -156,6 +234,24 @@ export function niyet(metin: string): Niyet {
   }
   const sadece = t.match(/sadece (.+?) g[öo]ster|yaln[ıi]zca (.+?) g[öo]ster/);
   if (sadece) { const k = katmanBul(sadece[0]); if (k) return { tip: 'katman', islem: 'sadece', katman: k }; }
+  // Görüş filtreleri
+  if (/termal|s[ıi]cakl[ıi]k kameras|[ıi]s[ıi]l g[öo]r[üu]/.test(t)) return { tip: 'filtre', mod: 'termal' };
+  if (/gece g[öo]r[üu][şs]|gece modu/.test(t)) return { tip: 'filtre', mod: 'gece' };
+  if (/normal g[öo]r[üu][şs]|g[öo]r[üu][şs][üu] normal|filtre(yi)? kapat|normale d[öo]n/.test(t)) return { tip: 'filtre', mod: 'normal' };
+  // Nöbet: "Karadeniz'i izle", "casus uçağı gelince haber ver", "istasyon geçerken haber ver"
+  const nobetKapat = /n[öo]bet(i)? (b[ıi]rak|bitir|kapat|kald[ıi]r)|izlemeyi b[ıi]rak|haber verme/.test(t);
+  if (/n[öo]bet|haber ver|uyar|izle(meyi)?\b|izlemeye|hat[ıi]rlat|takipte kal/.test(t) || nobetKapat) {
+    if (/istasyon|[ıi]ss\b|ge[çc]erken|ge[çc]ince|ge[çc]i[şs]/.test(t)) return { tip: 'nobet', hedef: 'iss', islem: nobetKapat ? 'kapat' : 'ac' };
+    if (/karadeniz|casus|ke[şs]if|askeri|sava[şs] u[çc]a/.test(t) || nobetKapat) return { tip: 'nobet', hedef: 'karadeniz', islem: nobetKapat ? 'kapat' : 'ac' };
+  }
+  if (/kilidi b[ıi]rak|kilit(i)? kapat|hedefi b[ıi]rak|serbest b[ıi]rak/.test(t)) return { tip: 'kilit', islem: 'birak' };
+  if (/istasyon.{0,12}kilitlen|[ıi]ss.{0,6}kilitlen|kilitlen.{0,12}(istasyon|[ıi]ss)/.test(t)) return { tip: 'kilit', islem: 'iss' };
+  // Hedefler
+  if (/(istasyon|(^| )[ıi]ss( |$|['’]|[ıi] )).*(ne zaman|ge[çc]ecek|g[öo]rebilir|g[öo]r[üu]necek|g[öo]r[üu]r m[üu])|ne zaman.*(istasyon|(^| )[ıi]ss( |$|['’]))|[üu]st[üu]mden ne zaman|ge[çc]i[şs]/.test(t)) return { tip: 'konu', konu: 'gecis' };
+  if (/casus|ke[şs]if u[çc]a|askeri u[çc]a|sava[şs] u[çc]a|karadeniz.{0,30}(u[çc]a|ne var|kim var|ne u[çc]uyor)/.test(t)) return { tip: 'konu', konu: 'askeri' };
+  if (/ba[şs][ıi]m[ıi]n [üu]st|[üu]st[üu]mde|[üu]st[üu]mden|tepemde|evimin [üu]st|[üu]zerimde|yukar[ıi]da ne/.test(t)) return { tip: 'konu', konu: 'tepem' };
+  if (/son deprem|en yak[ıi]n deprem|deprem(i)? bul|deprem (oldu mu|var m[ıi])|az [öo]nce.*deprem/.test(t)) return { tip: 'konu', konu: 'son_deprem' };
+  if (/ka[çc] uydu|uydular[ıi]? g[öo]ster|starlink|uydu say/.test(t)) return { tip: 'konu', konu: 'uydular' };
   if (/en tehlikeli|en riskli/.test(t)) return { tip: 'konu', konu: 'tehlike' };
   if (/t[üu]rkiye.?de|t[üu]rkiye.?nin/.test(t)) return { tip: 'konu', konu: 'turkiye' };
   if (/[çc]evrem|yak[ıi]n[ıi]mda|etraf[ıi]mda|bulundu[ğg]um yer/.test(t)) return { tip: 'konu', konu: 'cevre' };

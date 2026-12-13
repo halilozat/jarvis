@@ -50,8 +50,11 @@ export function karadaMi(lat: number, lon: number): boolean {
 export function denizAdi(lat: number, lon: number): string {
   if (lat > 66) return 'Kuzey Buz Denizi';
   if (lat < -60) return 'Güney Okyanusu';
+  // Kapalı denizler önce: Karadeniz kutusu Akdeniz kutusuyla çakışır (Karadeniz'in batısı "Akdeniz" sanılmasın)
+  if (lat >= 40.2 && lat <= 41.1 && lon >= 26.5 && lon <= 29.95) return 'Marmara Denizi';
+  if (lat >= 40.9 && lat <= 47 && lon >= 27.3 && lon <= 42) return 'Karadeniz';
+  if (lat >= 35 && lat <= 41 && lon >= 22.5 && lon <= 28.3) return 'Ege Denizi';
   if (lat >= 30 && lat <= 46 && lon >= -6 && lon <= 36.5) return 'Akdeniz';
-  if (lat >= 40.5 && lat <= 47 && lon >= 27 && lon <= 42) return 'Karadeniz';
   if (lat >= 12 && lat <= 30 && lon >= 32 && lon <= 44) return 'Kızıldeniz';
   if (lon >= 20 && lon <= 120 && lat < 25) return 'Hint Okyanusu';
   if (lon > -70 && lon < 20) return 'Atlas Okyanusu';

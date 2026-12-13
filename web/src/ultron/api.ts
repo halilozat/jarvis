@@ -33,16 +33,47 @@ export async function sesCoz(ctx: BaseAudioContext, yol: string): Promise<AudioB
 
 // ---------------------------------------------------------------- Ultron'un Gözü
 
-export type KatmanAd = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava';
+export type KatmanAd = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
 export interface KatmanVeri { ad: KatmanAd; kaynak: string; updatedAt: string | null; durum: 'ok' | 'eski' | 'yok'; hata?: string; items: any[]; summary: Record<string, number | string | null> }
 export interface GozVeri { zaman: string; ev: { ad: string; lat: number; lon: number } | null; katmanlar: Partial<Record<KatmanAd, KatmanVeri>> }
-export interface SorCevap {
-  niyet: { tip: 'ac' | 'kapat' | 'konu' | 'katman' | 'bilinmiyor'; konu?: string; islem?: 'kapat' | 'ac' | 'sadece'; katman?: string };
-  metin?: string; kaynak?: 'llm' | 'sablon'; ozet?: Record<string, unknown>; odak?: { lat: number; lon: number; zoom: number } | null; katman?: string;
+/** Kilitlenebilir uçak hedefi (sunucu: izci.ts ucakKarti) */
+export interface HedefKarti {
+  kod: string; sinif: 'SİVİL' | 'ASKERÎ' | 'KEŞİF'; baslik: string; alt: string | null; satirlar: [string, string][];
+  rota: { kalkis: { sehir: string; icao: string; lat: number; lon: number }; varis: { sehir: string; icao: string; lat: number; lon: number }; ilerleme: number } | null;
 }
+export interface UcakHedefi { tur: 'ucak'; hex: string; lat: number; lon: number; irtifa: number | null; hiz: number | null; yon: number | null; t: number; kart: HedefKarti; soz: string; kaynak?: string[] }
+export interface Gecis { bas: number; tepe: number; bit: number; tepeAci: number; basAz: number; tepeAz: number; bitAz: number; gorunur: boolean; gorBas: number | null; gorBit: number | null; gorBasAz: number | null; gorBitAz: number | null; gorTepeAci: number | null; yol: [number, number, number][] }
+export interface DepremAlarmi { lat: number; lon: number; mag: number; yer: string; t: number; km: number | null; derinlik: number }
+export interface NobetDurumu { karadeniz: { bitis: number } | null; iss: { gorBas: number | null; gorBit: number | null } | null }
+export interface SorCevap {
+  niyet: { tip: 'ac' | 'kapat' | 'konu' | 'katman' | 'bilinmiyor' | 'nobet' | 'filtre' | 'kilit'; konu?: string; islem?: string; katman?: string; mod?: 'normal' | 'termal' | 'gece'; hedef?: 'karadeniz' | 'iss' };
+  metin?: string; kaynak?: 'llm' | 'sablon'; ozet?: Record<string, unknown>; odak?: { lat: number; lon: number; zoom: number } | null; katman?: string;
+  hedef?: UcakHedefi; gecis?: Gecis; alarm?: DepremAlarmi; kilit?: 'iss'; nobet?: NobetDurumu;
+  yakinlar?: { hex: string; cs: string; lat: number; lon: number; yon: number | null; irtifa: number | null }[];
+}
+export interface UyduKatalogu { toplam: number; starlink: number; zaman: string; ornek: [string, string, string][] }
+export const gozUydular = () => al<UyduKatalogu>('/api/ultron/goz/uydular');
+export const gozUcak = (hex: string, konum?: { lat: number; lon: number } | null) => al<{ hedef: UcakHedefi | null }>(`/api/ultron/goz/ucak/${hex}${konum ? `?lat=${konum.lat}&lon=${konum.lon}` : ''}`);
+export const gozNobet = () => al<NobetDurumu>('/api/ultron/goz/nobet');
+export const gozAyar = () => al<{ ajanUrl: string | null; kamera: boolean }>('/api/ultron/goz/ayar');
+/** Windy Webcams kamerası (resim adresleri kısa ömürlü; her açılışta taze istenir) */
+export interface Kamera {
+  id: string; ad: string; lat: number; lon: number; sehir: string | null; ulke: string | null; t: number | null;
+  resim: string | null; kucuk: string | null; oynatici: string | null; canliOynatici: string | null; sayfa: string; km: number | null;
+  kaynak?: 'windy' | 'youtube'; canli?: boolean; kanal?: string; konum?: 'video' | 'baslik';
+}
+export interface KameraCevap { kamera: Kamera | null; sebep: 'anahtar' | 'yok' | 'hata' | null; hata?: string }
+export const gozKameraDuvar = () => al<{ kameralar: Kamera[]; sebep: 'anahtar' | 'yok' | 'hata' | null; hata?: string }>('/api/ultron/goz/kamera/duvar');
+export const gozKameraYakin = (lat: number, lon: number) => al<KameraCevap>(`/api/ultron/goz/kamera/yakin?lat=${lat}&lon=${lon}`);
+export const gozKameraId = (id: string, yer?: { lat: number; lon: number } | null) => al<KameraCevap>(`/api/ultron/goz/kamera/${encodeURIComponent(id)}${yer ? `?lat=${yer.lat}&lon=${yer.lon}` : ''}`);
+export const gozYer = (ad: string) => al<{ yer: { ad: string; lat: number; lon: number } | null }>(`/api/ultron/goz/yer?ad=${encodeURIComponent(ad)}`);
+export interface NobetOlayi { type: 'ultron-nobet'; tur: 'askeri' | 'iss' | 'iss-simdi' | 'bitti'; konusan: string | null; metin: string; jarvis: string; hedef?: { hex: string; cs: string; lat: number; lon: number; irtifa: number | null; hiz: number | null; yon: number | null; t: number; kesif: boolean; tanim: string | null } }
 export const gozKatmanlar = (snapshot?: string | null) => al<GozVeri>(`/api/ultron/goz/katmanlar${snapshot ? `?snapshot=${encodeURIComponent(snapshot)}` : ''}`);
-export const gozSor = (metin: string, o: { konum?: { lat: number; lon: number } | null; snapshot?: string | null; sablon?: boolean } = {}) =>
-  gonder<SorCevap>('/api/ultron/goz/sor', { metin, ...(o.konum ? { konum: o.konum } : {}), ...(o.snapshot ? { snapshot: o.snapshot } : {}), ...(o.sablon ? { sablon: true } : {}) });
+export const gozSor = (metin: string, o: { konum?: { lat: number; lon: number } | null; snapshot?: string | null; sablon?: boolean; kaynak?: string; selam?: boolean } = {}) =>
+  gonder<SorCevap>('/api/ultron/goz/sor', { metin, ...(o.selam ? { selam: true } : {}), ...(o.konum ? { konum: o.konum } : {}), ...(o.snapshot ? { snapshot: o.snapshot } : {}), ...(o.sablon ? { sablon: true } : {}), ...(o.kaynak ? { kaynak: o.kaynak } : {}) });
+/** Ajan sahada: depremi araştırır (artçılar, bölgenin geçmişi, basın); rapor kalıp cümlelerle, sayılar koddan */
+export interface AjanRaporu { rapor: string; ozet: string; kaynaklar: { ad: string; url: string }[] }
+export const gozArastir = (deprem: { yer: string; lat: number; lon: number; mag: number; t: number; derinlik: number }) => gonder<AjanRaporu>('/api/ultron/goz/arastir', { deprem });
 export const konusYolu = (metin: string) => `/api/ultron/konus?metin=${encodeURIComponent(metin)}`;
 
 // ---------------------------------------------------------------- Kayıt

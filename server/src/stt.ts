@@ -32,7 +32,8 @@ export const hitapDuzelt = (text: string) => text.replace(YANLIS_HITAP, '$1Jarvi
 export function sttIstemi(baglam: string[]): string {
   const son = baglam.map(x => x.replace(/\s+/g, ' ').trim().slice(0, 220)).filter(Boolean).slice(-4);
   return 'Bu Türkçe konuşmayı kelimesi kelimesine yazıya dök. Sadece duyduğun metni yaz; tırnak, açıklama ya da başlık ekleme. Konuşma yoksa hiçbir şey yazma.\n' +
-    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor; cümle çoğu zaman "Jarvis" diye başlar (Ceviz, Charlie, Cervis değil).' +
+    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor; cümle çoğu zaman "Jarvis" diye başlar (Ceviz, Charlie, Cervis değil). ' +
+    'Bazen "Ultron" adlı ikinci asistana seslenir ("Ultron uyan", "Ultron, gözlerini aç"); duyduğun "Ultron"u "Jarvis" ya da "Ultra" diye yazma.' +
     (son.length
       ? '\nKonuşmanın son mesajları aşağıda. Bunu YALNIZCA belirsiz duyduğun kelimeyi doğru seçmek için kullan (ör. önceki konu bir kitapsa "ağır gelmesi", "yağmur gelmesi" değil). ' +
         'Duymadığın bir şeyi ekleme, bu mesajları tekrar yazma.\n' + son.map(x => `- ${x}`).join('\n')
@@ -50,7 +51,7 @@ export async function transcribe(audio: Buffer, mime: string, baglam: string[] =
     form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), `kayit.${format}`);
     form.append('model', STT_MODEL);
     form.append('language', 'tr');
-    form.append('prompt', ['Jarvis', ...baglam.slice(-2)].join('. ').slice(0, 600));
+    form.append('prompt', ['Jarvis', 'Ultron', ...baglam.slice(-2)].join('. ').slice(0, 600));
     const r = await fetch(`${BASE_URL}/audio/transcriptions`, { method: 'POST', headers: yetki(), body: form }).catch(() => null);
     if (r?.ok) {
       transcriptionsEndpoint = true;

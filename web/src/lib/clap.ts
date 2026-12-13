@@ -32,7 +32,9 @@ export interface ClapEvents {
 
 const MIN_ABS_PEAK = 0.05; // çok kısık seslerde tetiklenmesin
 const MAX_RISE_MS = 10;
-const MIN_HF_RATIO = 0.35;
+// Tiz (2–8 kHz) enerji oranı alt sınırı. 0,35 gerçek odada alkışların yarısını reddediyordu (%20–24 ölçüldü);
+// çift alkış deseni, hızlı yükselme ve 150 ms'de sönme şartları konuşmayı zaten eliyor.
+const MIN_HF_RATIO = 0.18;
 const HF_WINDOW_MS = 45;
 const DECAY_AT_MS = 150;
 const DEDUPE_MS = 60; // örtüşen pencerelerde aynı alkış iki kez görünmesin

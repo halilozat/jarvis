@@ -54,6 +54,7 @@ import type { CameraEvent } from './camera';
 import type { HomeState } from '../components/HomePanel';
 
 export type ServerEvent =
+  | import('../ultron/api').NobetOlayi
   | CameraEvent
   | ({ type: 'home' } & HomeState)
   | { type: 'presence'; online: Device[] }

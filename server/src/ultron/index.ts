@@ -12,9 +12,15 @@ import { ELEVEN_MODEL, elevenReady, elevenSpeak, elevenVoices } from '../eleven.
 import { MOCK, routellmStream } from '../routellm.js';
 import { BROWSER, synthesize, ttsEnabled, type VoiceSel } from '../tts.js';
 import { modeller } from '../toplanti/modeller.js';
-import { anlat, niyet, type Konu, type LlmCagri } from './goz/anlatim.js';
-import { BOLGE, sehirBul } from './goz/cografya.js';
-import { ayar, evSehriAyarla, KATMAN, KATMAN_ADLARI, SAHNE, type Deprem, type KatmanAdi, type KatmanVeri, type Uydu } from './goz/katmanlar.js';
+import { anlat, ekDen, ekE, KESIN_KONULAR, niyet, sablon, type Konu, type LlmCagri } from './goz/anlatim.js';
+import { BOLGE, haversine, sehirBul } from './goz/cografya.js';
+import { aktifUydular, bolgeAdi, gecisler, gecisOzeti, karadenizde, kimlikGetir, rotaBul, siradakiGecis, ucakGetir, ucakKarti, ufukUstu, yakinUcaklar, type Gecis, type Gozlemci, type Hava } from './goz/izci.js';
+import { initNobet, issNobeti, karadenizNobeti, nobetDurumu } from './nobet.js';
+import { depremArastir } from './goz/arastir.js';
+import { googleHaber } from '../worldNews.js';
+import { enYakinKamera, kameraGetir, kmArasi, windyAnahtari, type KameraAyrinti, type KameraNokta } from './goz/kamera.js';
+import { canliAyrinti, ytAnahtari, ytGom, ytHalaCanli, ytKucuk, ytSayfa } from './goz/ytkamera.js';
+import { ayar, evSehriAyarla, KATMAN, KATMAN_ADLARI, SAHNE, type Deprem, type KatmanAdi, type KatmanVeri, type Ucak, type Uydu } from './goz/katmanlar.js';
 import { cevreOzeti, dunyaOzeti, enTehlikeliYer, turkiyeOzeti, uyduAdi, uyduKonumu, type Ev, type Katmanlar } from './goz/ozet.js';
 
 const SES_DIZIN = path.join(SAHNE, 'audio');
@@ -137,11 +143,101 @@ const pick = (o: Record<string, any>, a: string[]) => Object.fromEntries(a.filte
 /** İstemciye giden katman (büyük listeler kırpılmış) */
 const disari = (v: KatmanVeri) => ({ ...v, items: v.ad === 'deprem_tr' || v.ad === 'deprem_dunya' ? (v.items as Deprem[]).slice(0, 1500) : v.items });
 
+// ---------------------------------------------------------------- Hedefler (kilit, geçiş, nöbet)
+
+const konusanAl = (x: unknown) => (typeof x === 'string' && /^[a-z-]{2,20}$/.test(x) ? x : null);
+const issTle = (k: Katmanlar) => ((k.uydu?.items as Uydu[]) ?? []).find(u => u.ad.startsWith('ISS'));
+
+/** adsb.lol cevap vermezse yedek: OpenSky katmanındaki uçaklar (Hava biçiminde) */
+async function openskyHava(): Promise<Hava[]> {
+  const v = await KATMAN.ucus.getir();
+  if (v.durum === 'yok') return [];
+  const t = v.updatedAt ? Date.parse(v.updatedAt) : Date.now();
+  return (v.items as Ucak[]).filter(u => u[6]).map(u => ({ hex: u[6], cs: u[4], tip: null, tescil: null, lat: u[0], lon: u[1], irtifa: Math.round(u[3]) || null, hiz: u[7] || null, yon: u[2], t, askeri: false, kesif: null, tanim: null }));
+}
+/** Uçak hedefi: kimlik + rota (makullük denetimli) + kart */
+async function ucakHedefi(h: Hava, evv: Gozlemci | null, konumKaynagi = 'adsb.lol') {
+  const [kim, rota] = await Promise.all([kimlikGetir(h.hex), h.cs && !h.askeri ? rotaBul(h.cs, h.lat, h.lon) : Promise.resolve(null)]);
+  const kart = ucakKarti(h, kim, rota, evv);
+  const soz = [
+    `Hedef kilitlendi. ${kart.baslik}${kart.alt ? `, ${kart.alt}` : ''}.`,
+    kart.rota ? `${ekDen(kart.rota.kalkis.sehir)} ${ekE(kart.rota.varis.sehir)} gidiyor.` : '',
+    h.irtifa != null && h.irtifa > 0 ? `${h.irtifa.toLocaleString('tr-TR')} metrede.` : '',
+  ].filter(Boolean).join(' ');
+  // Karttaki alanların kaynakları: konum (adsb.lol ya da OpenSky), kimlik (hexdb.io), rota (hexdb.io + OurAirports)
+  const kaynak = [konumKaynagi, ...(kim ? ['hexdb.io'] : []), ...(kart.rota ? ['OurAirports'] : [])].filter((x, i, a) => a.indexOf(x) === i);
+  return { tur: 'ucak' as const, hex: h.hex, lat: h.lat, lon: h.lon, irtifa: h.irtifa, hiz: h.hiz, yon: h.yon, t: h.t, kart, soz, kaynak };
+}
+
+/** Kesin konular: özet + hedef/geçiş/alarm; anlatım şablondan */
+async function kesinKonu(konu: Konu, k: Katmanlar, evv: (Ev & { m?: number }) | null, simdi: Date): Promise<Record<string, any>> {
+  const home = evv ? { home_city: evv.ad } : {};
+  switch (konu) {
+    case 'gecis': {
+      const t = issTle(k);
+      if (!t || !evv) return { ozet: {}, metin: !evv ? 'Şehrini bilmiyorum. ULTRON_HOME_CITY ayarını yap ya da konum izni ver.' : 'İstasyonun yörünge verisi yok.' };
+      const liste = gecisler(t, evv, simdi.getTime());
+      const { gecis, gorunur } = siradakiGecis(liste, simdi.getTime());
+      const g = gorunur ?? gecis;
+      if (!g) return { ozet: {}, metin: 'Önümüzdeki 48 saatte üstünden geçiş yok.' };
+      const ozet = { ...gecisOzeti(g, simdi.getTime()), ...home };
+      return { ozet, gecis: g, odak: { lat: evv.lat, lon: evv.lon, zoom: 2.2 }, katman: 'uydu' };
+    }
+    case 'tepem': {
+      if (!evv) return { ozet: {}, metin: 'Şehrini bilmiyorum. ULTRON_HOME_CITY ayarını yap ya da konum izni ver.' };
+      const yaricap = 60;
+      // Sorgu zaten ~220 km'lik daireyi getiriyor; 60 km içi boşsa en yakın uçağa geniş daireden kilitlenir
+      let genis: (Hava & { km: number })[], kk = 'adsb.lol';
+      try { genis = await yakinUcaklar(evv, 220); }
+      catch { kk = 'OpenSky'; genis = (await openskyHava()).map(h => ({ ...h, km: haversine(evv.lat, evv.lon, h.lat, h.lon) })).filter(h => h.km <= 220).sort((a, b) => a.km - b.km); }
+      const yakin = genis.filter(x => x.km <= yaricap);
+      const liste = yakin.length ? yakin : genis;
+      const ozet: Record<string, any> = { radius_km: yaricap, overhead_count: yakin.length, ...home };
+      if (!liste.length) return { ozet, odak: { lat: evv.lat, lon: evv.lon, zoom: 3.4 } };
+      // En yakın, tercihen havadaki yolcu uçağı (çağrı kodu olan)
+      const h = liste.find(x => x.cs && (x.irtifa ?? 0) > 1500) ?? liste[0];
+      const hedef = await ucakHedefi(h, evv, kk);
+      Object.assign(ozet, { target_callsign: h.cs || null, target_type: hedef.kart.alt, target_alt: h.irtifa, target_speed: h.hiz, target_km: Math.round(h.km) });
+      if (hedef.kart.rota) Object.assign(ozet, { target_from: hedef.kart.rota.kalkis.sehir, target_to: hedef.kart.rota.varis.sehir });
+      return { ozet, hedef, yakinlar: liste.slice(0, 40).map(x => ({ hex: x.hex, cs: x.cs, lat: x.lat, lon: x.lon, yon: x.yon, irtifa: x.irtifa })), odak: { lat: h.lat, lon: h.lon, zoom: 3.6 } };
+    }
+    case 'askeri': {
+      const v = await KATMAN.askeri.getir();
+      if (v.durum === 'yok') return { ozet: {}, metin: 'Askerî uçak verisi şu an gelmiyor.' };
+      const liste = v.items as Hava[];
+      const kd = liste.filter(h => karadenizde(h.lat, h.lon)).sort((a, b) => Number(!!b.kesif) - Number(!!a.kesif));
+      const tr = { lat: 41, lon: 33 };
+      const yakin = [...liste].filter(h => h.kesif).sort((a, b) => haversine(tr.lat, tr.lon, a.lat, a.lon) - haversine(tr.lat, tr.lon, b.lat, b.lon))[0];
+      const h = kd[0] ?? yakin;
+      const ozet: Record<string, any> = { bs_found: kd.length ? 'evet' : 'hayır', mil_now: v.summary.mil_now, recon_now: v.summary.recon_now };
+      if (!h) return { ozet, odak: { lat: 43, lon: 34, zoom: 2.4 } };
+      Object.assign(ozet, { target_desc: h.kesif ?? h.tanim ?? h.tip ?? 'tipi bilinmiyor', target_recon: h.kesif ? 'evet' : 'hayır', target_callsign: h.cs || null, target_alt: h.irtifa, target_region: bolgeAdi(h.lat, h.lon) });
+      return { ozet, hedef: await ucakHedefi(h, evv), odak: { lat: h.lat, lon: h.lon, zoom: 3 }, katman: 'askeri' };
+    }
+    case 'uydular': {
+      const kat = await aktifUydular().catch(() => null);
+      if (!kat) return { ozet: {}, metin: 'Uydu kataloğu şu an gelmiyor.' };
+      const ust = evv ? ufukUstu(evv, simdi) : null;
+      return { ozet: { sats_active: kat.toplam, sats_starlink: kat.starlink, ...(ust != null ? { sats_above: ust } : {}), ...home }, odak: evv ? { lat: evv.lat, lon: evv.lon, zoom: 1.5 } : null, katman: 'uydu' };
+    }
+    case 'son_deprem': {
+      const d = ((k.deprem_tr?.items as Deprem[]) ?? []).filter(x => x.tr !== false).sort((a, b) => b.t - a.t)[0];
+      if (!d) return { ozet: {}, metin: 'Türkiye deprem verisi şu an gelmiyor.' };
+      const km = evv ? Math.round(haversine(evv.lat, evv.lon, d.lat, d.lon)) : null;
+      const ozet = { last_quake_place: d.yer, last_quake_min: Math.max(0, Math.round((simdi.getTime() - d.t) / 60_000)), last_quake_mag: Math.round(d.mag * 10) / 10, last_quake_depth: Math.round(d.derinlik * 10) / 10, ...(km != null ? { last_quake_km: km } : {}), ...home };
+      // Kırmızı alarm yalnızca hissedilebilir depremde (M ≥ 3); küçükse yalnızca odaklanır
+      return { ozet, alarm: d.mag >= 3 ? { lat: d.lat, lon: d.lon, mag: d.mag, yer: d.yer, t: d.t, km, derinlik: d.derinlik } : undefined, odak: { lat: d.lat, lon: d.lon, zoom: 3.2 }, katman: 'deprem' };
+    }
+    default: return { ozet: {} };
+  }
+}
+
 // ---------------------------------------------------------------- Router
 
-export function initUltron(o: { jarvisSes: () => VoiceSel }) {
+export function initUltron(o: { jarvisSes: () => VoiceSel; broadcast: (e: object) => void }) {
   jarvisSes = o.jarvisSes;
   void ultronSesBul();
+  initNobet(o.broadcast);
 }
 
 export function ultronRouter() {
@@ -202,8 +298,114 @@ export function ultronRouter() {
     res.json(disari(await KATMAN[a].getir(fetch, req.query.zorla === '1')));
   });
 
+  /** Küre için aktif uydu örneklemi (TLE) ve sayılar */
+  r.get('/api/ultron/goz/uydular', async (_req, res) => {
+    try { res.json(await aktifUydular()); } catch (e) { res.status(503).json({ error: (e as Error).message }); }
+  });
+
+  /** Kilitli uçağın son konumu ve kartı (istemci 5 sn'de bir sorar) */
+  r.get('/api/ultron/goz/ucak/:hex', async (req, res) => {
+    try {
+      const hex = String(req.params.hex).toLowerCase();
+      const a = await ucakGetir(hex).catch(() => null);
+      const h = a ?? (await openskyHava()).find(x => x.hex === hex) ?? null;
+      if (!h) return res.json({ hedef: null });
+      const konum = Number.isFinite(Number(req.query.lat)) && req.query.lat != null ? { ad: 'bulunduğunuz yer', lat: Number(req.query.lat), lon: Number(req.query.lon) } : null;
+      res.json({ hedef: await ucakHedefi(h, konum ?? (await evBul()), a ? 'adsb.lol' : 'OpenSky') });
+    } catch (e) { res.status(503).json({ error: (e as Error).message }); }
+  });
+
+  r.get('/api/ultron/goz/nobet', (_req, res) => res.json(nobetDurumu()));
+
+  /** Karargâh ayarları: ajan sayfası (ABACUS_AGENT_URL); yoksa null */
+  r.get('/api/ultron/goz/ayar', (_req, res) => {
+    const u = (process.env.ABACUS_AGENT_URL || '').trim();
+    res.json({ ajanUrl: /^https:\/\//.test(u) ? u : null, kamera: !!windyAnahtari() || !!ytAnahtari() });
+  });
+
+  /** Yer adı → koordinat (yalnızca yazılan yer adı gider; kullanıcı konumu gitmez) */
+  r.get('/api/ultron/goz/yer', async (req, res) => {
+    const ad = String(req.query.ad ?? '').slice(0, 60).trim();
+    if (!ad) return res.json({ yer: null });
+    res.json({ yer: await sehirBul(ad).catch(() => null) });
+  });
+  // Kamera: en yakın kamera (deprem/yangın/hedef noktası ya da ekran ortası; kullanıcının konumu değil). Windy + YouTube canlı yayınları.
+  // Resim adresleri kısa ömürlü olduğundan her açılışta taze alınır; YouTube yayını açılışta hâlâ canlı mı diye bakılır.
+  const ytAyrinti = async (k: KameraNokta, yer: { lat: number; lon: number } | null): Promise<KameraAyrinti | null> => {
+    const vid = k.id.slice(3);
+    if (!(await ytHalaCanli(fetch, vid))) return null;
+    return { ...k, resim: ytKucuk(vid), kucuk: ytKucuk(vid), oynatici: null, canliOynatici: ytGom(vid), sayfa: ytSayfa(vid), km: yer ? kmArasi(yer, k) : null };
+  };
+  const ytListe = async () => ((await KATMAN.kamera.getir(fetch, false)).items as KameraNokta[]).filter(k => k.kaynak === 'youtube');
+  // Kamera duvarı: şu an canlı olan YouTube yayınlarından (tek istekle denetlenir, 1 birim) farklı yerlerden en çok 9 tane
+  r.get('/api/ultron/goz/kamera/duvar', async (_req, res) => {
+    if (!ytAnahtari()) return res.json({ kameralar: [], sebep: 'anahtar' });
+    try {
+      const l = await ytListe();
+      const canli = await canliAyrinti(fetch, [...new Set(l.map(k => k.id.slice(3)))]);
+      const secilen: KameraNokta[] = [], yerler = new Set<string>();
+      // Önce her yerden bir yayın, sonra kalanlar
+      for (const tur of [0, 1]) for (const k of l) {
+        if (secilen.length >= 9 || secilen.includes(k) || !canli.has(k.id.slice(3))) continue;
+        const y = (k.sehir ?? '').split(',')[0];
+        if (tur === 0 && yerler.has(y)) continue;
+        yerler.add(y); secilen.push(k);
+      }
+      res.json({ kameralar: secilen.map(k => { const vid = k.id.slice(3); return { ...k, resim: ytKucuk(vid), kucuk: ytKucuk(vid), oynatici: null, canliOynatici: ytGom(vid), sayfa: ytSayfa(vid), km: null }; }), sebep: secilen.length ? null : 'yok' });
+    } catch (e) { res.json({ kameralar: [], sebep: 'hata', hata: (e as Error).message.slice(0, 120) }); }
+  });
+  r.get('/api/ultron/goz/kamera/yakin', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: 'konum' });
+    if (!windyAnahtari() && !ytAnahtari()) return res.json({ kamera: null, sebep: 'anahtar' });
+    const yer = { lat, lon };
+    try {
+      const [w, yl] = await Promise.all([windyAnahtari() ? enYakinKamera(fetch, lat, lon).catch(() => null) : null, ytListe().catch(() => [])]);
+      // YouTube adayları uzaklığa göre; canlı video, aynı mesafedeki fotoğraftan önce gelir (30 km pay)
+      const yAday = yl.map(k => ({ k, d: kmArasi(yer, k) })).filter(x => x.d <= 250).sort((a, b) => a.d - b.d);
+      const wPuan = w ? (w.km ?? 999) - (w.canliOynatici ? 30 : 0) : Infinity;
+      for (const a of yAday.slice(0, 3)) {
+        if (a.d - 30 >= wPuan) break;
+        const y = await ytAyrinti(a.k, yer);
+        if (y) return res.json({ kamera: y, sebep: null });
+      }
+      res.json({ kamera: w, sebep: w ? null : 'yok' });
+    } catch (e) { res.json({ kamera: null, sebep: 'hata', hata: (e as Error).message.slice(0, 120) }); }
+  });
+  r.get('/api/ultron/goz/kamera/:id', async (req, res) => {
+    const id = String(req.params.id).replace(/[^\w-]/g, '').slice(0, 40);
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    const yer = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+    try {
+      if (id.startsWith('yt-')) {
+        const k = (await ytListe()).find(x => x.id === id);
+        const d = k ? await ytAyrinti(k, yer) : null;
+        return res.json({ kamera: d, sebep: d ? null : 'yok', hata: d ? undefined : 'Yayın artık canlı değil.' });
+      }
+      if (!windyAnahtari()) return res.json({ kamera: null, sebep: 'anahtar' });
+      res.json({ kamera: await kameraGetir(fetch, id, yer), sebep: null });
+    } catch (e) { res.json({ kamera: null, sebep: 'hata', hata: (e as Error).message.slice(0, 120) }); }
+  });
+
   /** Açılış anlatımı (B1) ya da bir soru (B2–B5) */
+  // Ajan sahada: ekrandaki depremi araştırır (artçılar, bölgenin geçmişi, basın) ve raporla döner
+  r.post('/api/ultron/goz/arastir', express.json(), async (req, res) => {
+    const b = req.body?.deprem ?? {};
+    const d = { yer: String(b.yer ?? '').slice(0, 120), lat: Number(b.lat), lon: Number(b.lon), mag: Number(b.mag), t: Number(b.t), derinlik: Number(b.derinlik) };
+    if (!d.yer || ![d.lat, d.lon, d.mag, d.t].every(Number.isFinite)) return res.status(400).json({ error: 'deprem bilgisi eksik' });
+    const t0 = Date.now();
+    const k = await tumKatmanlar();
+    const r = await depremArastir(d, [...((k.deprem_tr?.items as Deprem[]) ?? []), ...((k.deprem_dunya?.items as Deprem[]) ?? [])], q => googleHaber(q, 'tr', 30));
+    console.log(`[ultron-göz] ajan · ${d.yer} M${d.mag} · ${Date.now() - t0} ms · ${r.kaynaklar.length} kaynak`);
+    res.json(r);
+  });
+
   r.post('/api/ultron/goz/sor', express.json(), async (req, res) => {
+    // Açılış selamı: bilgi yok, yalnızca selam (bilgi sorulunca ya da tıklanınca gelir)
+    if (req.body?.selam) {
+      const ad = (process.env.USER_NAME || '').trim().split(/\s+/)[0];
+      return res.json({ niyet: { tip: 'konu', konu: 'acilis' }, metin: `Selam${ad ? ` ${ad}` : ''}. Tüm dünyayı görüyorum.`, kaynak: 'sablon' });
+    }
     const metin = String(req.body?.metin ?? '').slice(0, 300);
     const sn = snapshotOku(req.body?.snapshot);
     const k = sn?.katmanlar ?? (await tumKatmanlar());
@@ -212,7 +414,32 @@ export function ultronRouter() {
     const konum = req.body?.konum && Number.isFinite(req.body.konum.lat) ? { ad: 'bulunduğunuz yer', lat: Number(req.body.konum.lat), lon: Number(req.body.konum.lon) } : null;
     const evv = konum ?? (await evBul());
     const n = metin ? niyet(metin) : { tip: 'konu' as const, konu: 'acilis' as Konu };
+    const konusan = konusanAl(req.body?.kaynak);
+    if (n.tip === 'nobet') {
+      if (n.hedef === 'karadeniz') {
+        karadenizNobeti(n.islem === 'ac', konusan);
+        return res.json({ niyet: n, metin: n.islem === 'ac' ? 'Karadeniz nöbetteyim. Bir askerî ya da keşif uçağı girdiği an haber vereceğim. On iki saat boyunca izliyorum.' : 'Karadeniz nöbetini bıraktım.', nobet: nobetDurumu() });
+      }
+      if (n.islem === 'kapat') { issNobeti(null, konusan, ''); return res.json({ niyet: n, metin: 'İstasyon nöbetini bıraktım.', nobet: nobetDurumu() }); }
+      const t = issTle(k);
+      if (!t || !evv) return res.json({ niyet: n, metin: !evv ? 'Şehrini bilmiyorum. ULTRON_HOME_CITY ayarını yap ya da konum izni ver.' : 'İstasyonun yörünge verisi yok.' });
+      const { gorunur } = siradakiGecis(gecisler(t, evv, simdi.getTime()), simdi.getTime());
+      if (!gorunur) return res.json({ niyet: n, metin: 'Önümüzdeki 48 saatte çıplak gözle görülebilecek bir geçiş yok. Nöbet kurmadım.' });
+      issNobeti(gorunur, konusan, evv.ad);
+      const oz = gecisOzeti(gorunur, simdi.getTime());
+      return res.json({ niyet: n, metin: `Nöbetteyim. Uzay İstasyonu ${oz.pass_day} saat ${oz.pass_time} civarı geçecek; beş dakika önce haber vereceğim.`, nobet: nobetDurumu(), gecis: gorunur });
+    }
     if (n.tip !== 'konu') return res.json({ niyet: n });
+    if (KESIN_KONULAR.includes(n.konu)) {
+      try {
+        const x = await kesinKonu(n.konu, k, evv, simdi);
+        const yazi = x.metin ?? sablon(n.konu, x.ozet);
+        return res.json({ niyet: n, metin: yazi, kaynak: 'sablon', ozet: x.ozet, odak: x.odak ?? null, katman: x.katman, hedef: x.hedef, gecis: x.gecis, alarm: x.alarm, kilit: x.kilit, yakinlar: x.yakinlar });
+      } catch (e) {
+        console.warn(`[ultron-göz] ${n.konu}: ${(e as Error).message}`);
+        return res.json({ niyet: n, metin: 'Bu veriye şu an ulaşamıyorum. Kaynak cevap vermiyor.', kaynak: 'sablon', ozet: {}, odak: null });
+      }
+    }
     if (n.konu === 'cevre' && !evv) return res.json({ niyet: n, metin: 'Şehrini bilmiyorum. ULTRON_HOME_CITY ayarını yap ya da konum izni ver.', kaynak: 'sablon', ozet: {}, odak: null });
     // Kayıt: aynı snapshot'la açılış anlatımı da aynı kalsın (snapshot klasörüne yazılır)
     const anlatimDosya = sn && !metin ? path.join(KAYIT_DIZIN, String(req.body.snapshot), 'anlatim.json') : null;
@@ -220,7 +447,7 @@ export function ultronRouter() {
     const { ozet, odak, katman } = n.konu === 'acilis' ? { ozet: dunyaOzeti(k, evv, simdi), odak: null, katman: undefined } : konuOzeti(n.konu, k, evv, simdi);
     const a = await anlat(n.konu, ozet, llmVarMi() && !req.body?.sablon ? llm : null, metin || undefined);
     if (a.red) console.log(`[ultron-göz] LLM anlatımı reddedildi (${a.red}); şablon kullanıldı`);
-    const cevap = { niyet: n, metin: a.metin, kaynak: a.kaynak, ozet, odak, katman };
+    const cevap = { niyet: n, metin: a.metin, kaynak: a.kaynak, ozet, odak, katman, ...(n.konu === 'iss' ? { kilit: 'iss' } : {}) };
     if (anlatimDosya) fs.writeFileSync(anlatimDosya, JSON.stringify(cevap));
     res.json(cevap);
   });

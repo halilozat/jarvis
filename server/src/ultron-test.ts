@@ -8,6 +8,7 @@ import * as sat from 'satellite.js';
 import { afadAyristir, firmsAyristir, havaAyristir, Katman, kandilliAyristir, openskyAyristir, siberOzet, tleAyristir, trOzet, usgsAyristir } from './ultron/goz/katmanlar.js';
 import { haversine, ilgiEki, karadaMi, noktaAdi, usgsYer } from './ultron/goz/cografya.js';
 import { anlat, niyet, sablon, sayilar, sayilarTutarli, type Konu } from './ultron/goz/anlatim.js';
+import { aramaYeri, artcilar, haberSec, raporYaz } from './ultron/goz/arastir.js';
 import { cevreOzeti, dunyaOzeti, enTehlikeliYer, uyduKonumu, type Katmanlar } from './ultron/goz/ozet.js';
 
 let fail = 0, n = 0;
@@ -170,6 +171,29 @@ const oku = (f: string) => fs.readFileSync(path.join(FX, f), 'utf8');
   const c = (m: string) => JSON.stringify(niyet(m));
   ok('Komut: dünyayı göster', niyet('Ultron, dünyayı göster').tip === 'ac');
   ok('Komut: Jarvis\'i geri getir', niyet("Jarvis'i geri getir").tip === 'kapat');
+  {
+    const d = { yer: 'SINDIRGI (BALIKESIR)', lat: 39.2, lon: 28.17, mag: 4.6, t: 1_000_000_000_000, derinlik: 9.1 };
+    ok('Ajan: arama yeri "Balikesir Sindirgi" (ASCII büyük harf)', aramaYeri(d.yer) === 'Balikesir Sindirgi' && aramaYeri('Menteşe (Muğla)') === 'Muğla Menteşe');
+    const liste = [
+      { id: 'a', lat: 39.25, lon: 28.2, mag: 2.1, yer: '', t: d.t + 600_000, derinlik: 5 },
+      { id: 'b', lat: 39.3, lon: 28.1, mag: 3.4, yer: '', t: d.t + 1_200_000, derinlik: 7 },
+      { id: 'c', lat: 41, lon: 29, mag: 4, yer: '', t: d.t + 60_000, derinlik: 5 },   // uzak
+      { id: 'd', lat: 39.2, lon: 28.17, mag: 3, yer: '', t: d.t - 3_600_000, derinlik: 5 }, // önce
+    ];
+    const a = artcilar(d, liste);
+    ok('Ajan: artçılar yalnızca sonra ve 60 km içinde', a.sayi === 2 && a.enBuyuk === 3.4);
+    const h = haberSec(d, [
+      { baslik: 'Balıkesir\'de deprem', kaynak: 'A', url: 'u1', saat: new Date(d.t + 600_000).toISOString() },
+      { baslik: 'Balıkesir\'de deprem', kaynak: 'B', url: 'u2', saat: new Date(d.t + 700_000).toISOString() },
+      { baslik: 'Eski haber', kaynak: 'C', url: 'u3', saat: new Date(d.t - 86_400_000).toISOString() },
+    ]);
+    ok('Ajan: haberler depremden sonra ve tekil', h.length === 1 && h[0].kaynak === 'A');
+    const r = raporYaz(d, { artci: a, tarihi: { sayi: 12, enBuyukler: [{ yil: 1970, mag: 7.1, yer: '' }] }, haberler: h }, d.t + 30 * 60_000);
+    ok('Ajan: rapor ve özet koddan gelen sayılarla', r.rapor.includes('2 sarsıntı') && r.rapor.includes('M3,4') && r.ozet.includes('12 kez') && r.ozet.includes('1970') && r.kaynaklar.some(k => k.ad === 'AFAD'));
+    const bos = raporYaz(d, { artci: { sayi: 0, enBuyuk: null }, tarihi: { sayi: null, enBuyukler: [] }, haberler: [] }, d.t);
+    ok('Ajan: veri yoksa uydurmaz', bos.rapor.includes('henüz kayıtlı sarsıntı yok') && bos.rapor.includes('cevap vermiyor') && bos.ozet.includes('Basın henüz yazmadı'));
+  }
+  ok('Komut: "En yakın depremi bul" son depreme kilitlenir', c('En yakın depremi bul').includes('son_deprem') && c('depremi bul').includes('son_deprem'));
   ok('Komut: Türkiye', c("Ultron, Türkiye'de şu an ne oluyor?").includes('turkiye'));
   ok('Komut: çevrem', c('Ultron, çevremde ne var?').includes('cevre'));
   ok('Komut: en büyük deprem', c('Şu an en büyük deprem nerede?').includes('deprem'));

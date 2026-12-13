@@ -20,6 +20,7 @@
     "test:ultron": "npm --prefix server run -s test:ultron && server/node_modules/.bin/tsx web/src/ultron/ultron.test.ts",
     "ultron:kayit": "npm --prefix server run -s ultron:kayit --",
     "ultron:sinirlar": "node scripts/ultron-sinirlar.mjs",
+    "ultron:detay": "node scripts/ultron-detay.mjs",
     "test:toplanti": "npm --prefix server run -s test:toplanti && server/node_modules/.bin/tsx web/src/toplanti/komutlar.test.ts && server/node_modules/.bin/tsx web/src/toplanti/canli.test.ts",
     "test:guc": "npm --prefix server run -s test:guc",
     "test:guc:birim": "npm --prefix server run -s test:guc:birim && server/node_modules/.bin/tsx web/src/lib/guc.test.ts",

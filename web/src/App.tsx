@@ -51,7 +51,7 @@ import { recorderSupported, startRecording } from './lib/recorder';
 import { Markdown } from './lib/markdown';
 import { createRecognizer, speechRecognitionSupported, voice } from './lib/speech';
 import { DEVICE_LABEL, type CoreState, type CurrencyCode, type Dashboard, type Device, type GreetingPeriod, type Health, type JarvisReply, type Sahne, type ServerEvent, type StoredMessage, type UiMode, type VoiceOption, type VoiceSel, type WakeConfig } from './lib/types';
-import { atServerTime, clockInfo, keepAwake, listenForCommand, preciseTimeout, startClockSync, syncClock, type CommandListen } from './lib/wake';
+import { atServerTime, clockInfo, isWakePhrase, keepAwake, listenForCommand, preciseTimeout, startClockSync, syncClock, type CommandListen } from './lib/wake';
 
 type Highlight = CurrencyCode | 'weather';
 const NO_HIGHLIGHT: Highlight[] = [];
@@ -236,11 +236,13 @@ export default function App() {
     setTimeout(() => toplantiBaslat({ mod: 'tartisma', demo: true }).catch(() => {}), 1200);
   }, [connected]);
   const [ultronSecici, setUltronSecici] = useState(false);
-  const [ultron, setUltron] = useState<{ mod: 'savas' | 'goz'; gecis?: boolean } | null>(ULTRON_KAYIT ? null : ULTRON_ILK === 'savas' || ULTRON_ONIZLEME != null ? { mod: 'savas' } : ULTRON_ILK === 'goz' ? { mod: 'goz' } : null);
+  const [ultron, setUltron] = useState<{ mod: 'savas' | 'goz'; gecis?: boolean; komutla?: boolean } | null>(ULTRON_KAYIT ? null : ULTRON_ILK === 'savas' || ULTRON_ONIZLEME != null ? { mod: 'savas' } : ULTRON_ILK === 'goz' ? { mod: 'goz' } : null);
   const ultronRef = useRef(ultron);
   ultronRef.current = ultron;
   /** Ultron'un Gözü açıkken söylenen/yazılan her şey panele gider */
   const gozGirdi = useRef<((t: string) => void) | null>(null);
+  /** Ultron'un Gözü açıkken nöbet haberleri panele gider */
+  const gozNobetGirdi = useRef<((e: import('./ultron/api').NobetOlayi) => void) | null>(null);
   const toplantiKapat = () => { voice.stop(); void toplantiKes(null).catch(() => {}); setToplanti(null); };
   const [bekci, setBekci] = useState(BEKCI_PARAM !== null);
   const [bekciCanli, setBekciCanli] = useState<Record<string, BekciAnaliz>>({});
@@ -485,6 +487,8 @@ export default function App() {
     setEntering(false);
     setPhase('done');
     setIntroAt(null);
+    // Ultron açık kalırsa alkış dinleyicisi susar (Ultron açıkken analiz yok): uykuda Ultron da kapanır
+    setUltron(null);
     setWstate('sleep');
   };
 
@@ -732,13 +736,26 @@ export default function App() {
     if (!cfg || wstateRef.current !== 'sleep' || commandRef.current) return;
     if (cfg.mode === 'clap') { postWake('çift alkış'); return; }
     postAttention(device);
-    const cmd = listenForCommand({ ms: 4000, strict: false, ctx: voice.context ?? undefined, stream: clapRef.current?.stream, onInterim: setHeardLive });
+    // "Uyan" (Jarvis) ya da Ultron sözü: "Ultron, gözlerini aç" → doğrudan Ultron'un Gözü, "Ultron uyan" → Savaş Modu
+    const ultronSoz = (t: string) => { const k = ultronKomutu(t, null); return k && k.tip !== 'kapat' ? k : null; };
+    const cmd = listenForCommand({ ms: 5000, strict: false, ctx: voice.context ?? undefined, stream: clapRef.current?.stream, onInterim: setHeardLive, eslesme: t => !!ultronSoz(t) || isWakePhrase(t, false) });
     commandRef.current = cmd;
     const r = await cmd.result;
     commandRef.current = null;
     setHeardLive('');
     console.info(`[uyanış] komut ${r.matched ? 'eşleşti' : 'gelmedi'} · ${r.via ?? '—'} · ${r.ms} ms · "${r.heard}"`);
     metric('uyanış komutu', r.ms, `${r.matched ? 'eşleşti' : 'gelmedi'} · yakalayan: ${r.via ?? '—'} · "${r.heard.slice(0, 40)}"`);
+    const uk = r.matched ? ultronSoz(r.heard) : null;
+    if (uk) {
+      // Jarvis'in açılışı ve karşılaması atlanır: karanlıktan doğrudan Ultron'a (yalnızca bu cihazda)
+      postAttention(device, true, r.heard);
+      metric('uyanış komutu', r.ms, `Ultron · ${uk.tip} · "${r.heard.slice(0, 40)}"`);
+      stopPlayback(); setKaranlik(false); clearSeq(); setChecks(null); setIntroAt(null); setPhase('done'); setWstate('awake');
+      lastActive.current = Date.now();
+      voice.unlock();
+      setUltron(uk.tip === 'savas' ? { mod: 'savas' } : { mod: 'goz', komutla: true });
+      return;
+    }
     if (r.matched) postWake(`çift alkış + ses (${r.via === 'webspeech' ? 'Web Speech' : 'RouteLLM'})`, r.heard);
     else postAttention(device, true, r.heard);
   };
@@ -931,6 +948,11 @@ export default function App() {
         case 'guc-durum': if (e.kaynak === device) gucDurumGeldi(e); break;
         case 'atolye': atolyeOlayi(e); break;
         case 'atolye-moduller': setModuller(e.moduller); break;
+        case 'ultron-nobet':
+          // Göz açıksa Ultron söyler ve hedefe kilitlenir; kapalıysa nöbeti kuran cihazda Jarvis haber verir
+          if (ultronRef.current?.mod === 'goz' && gozNobetGirdi.current) gozNobetGirdi.current(e);
+          else if (!e.konusan || e.konusan === device) { flash(e.jarvis); void speakLine(e.jarvis); }
+          break;
         case 'gundem': {
           const benim = e.konusan === device;
           // atlanabilir: anlatım cümlesi, sırası geldiğinde daha yenisi beklemedeyse söylenmez (ses görüntünün gerisinde kalmasın)
@@ -1094,7 +1116,7 @@ export default function App() {
     const uk = !image ? ultronKomutu(t, ultronRef.current?.mod ?? null) : null;
     if (uk) {
       voice.unlock(); voice.stop(); setInput(''); setInterim(''); setCore('idle');
-      setUltron(uk.tip === 'kapat' ? null : { mod: uk.tip === 'savas' ? 'savas' : 'goz' });
+      setUltron(uk.tip === 'kapat' ? null : uk.tip === 'savas' ? { mod: 'savas' } : { mod: 'goz', komutla: true });
       return;
     }
     if (!image && ultronRef.current?.mod === 'goz' && gozGirdi.current) { setInput(''); setInterim(''); setCore('idle'); gozGirdi.current(t); return; }
@@ -1645,30 +1667,57 @@ export default function App() {
   useEffect(() => {
     if (!listening) { setMicError(null); return; }
     const ctx = voice.context;
-    if (!ctx || ctx.state !== 'running') { setMicError('Alkışı dinlemek için ekrana bir kez dokunun.'); return; }
+    if (!ctx || ctx.state !== 'running') { setMicError('Alkışı dinlemek için ekrana bir kez dokunun.'); metric('alkış dinleyici', 0, `başlamadı: ses bağlamı ${ctx?.state ?? 'yok'} (dokunuş gerek)`); return; }
     setMicError(null);
     let alive = true;
+    // Tanı: dinleyicinin ne duyduğu sunucu loguna düşer (en fazla saniyede bir; uzaktan sorun ayıklamak için)
+    let sonTani = 0;
+    // ms alanı: bir önceki olaydan bu yana geçen süre (çift alkış aralığı 200–700 ms olmalı)
+    const tani = (olay: string) => { const n = performance.now(); const ara = n - sonTani; sonTani = n; metric('alkış dinleyici', ara > 99_999 ? 0 : ara, olay); };
+    let sonDurak = '';
     let quietUntil = 0;
     // Jarvis konuşurken, komut dinlenirken ve ses bittikten sonraki 600 ms boyunca analiz yok (kendi sesi tetiklemesin)
     const paused = () => {
       if (voice.isPlaying()) { quietUntil = performance.now() + 600; return true; }
-      return !!commandRef.current || !!ultronRef.current || performance.now() < quietUntil || (wstateRef.current === 'attention' && !calibRef.current);
+      const neden = commandRef.current ? 'komut dinleniyor' : ultronRef.current ? 'Ultron açık' : performance.now() < quietUntil ? '' : (wstateRef.current === 'attention' && !calibRef.current) ? 'dikkat' : '';
+      if (neden && neden !== sonDurak) { sonDurak = neden; metric('alkış dinleyici', 0, `duraklatıldı: ${neden}`); }
+      if (!neden) sonDurak = '';
+      return !!neden || performance.now() < quietUntil;
     };
     const cfg = wakeRef.current!;
     startClapListener(ctx, { sens: cfg.sens, rhythm: cfg.rhythmOn ? cfg.rhythm : null }, {
       onFrame: f => calibBus.sink?.onFrame?.(f),
-      onClap: t => { calibBus.sink?.onClap?.(t); atolyeSnapRef.current?.(t); },
-      onReject: r => calibBus.sink?.onReject?.(r),
+      onClap: t => {
+        calibBus.sink?.onClap?.(t); atolyeSnapRef.current?.(t);
+        if (wstateRef.current !== 'sleep' || calibRef.current) return;
+        tani('tek alkış');
+        // Uykudayken tek alkış yeter: hemen komut dinlenir ("uyan", "Ultron, gözlerini aç"…). İkinci alkış gerekmez.
+        if (!commandRef.current) onDoubleClap();
+      },
+      onReject: r => { calibBus.sink?.onReject?.(r); if (wstateRef.current === 'sleep') tani(`reddedildi: ${r}`); },
       onPattern: t => {
         calibBus.sink?.onPattern?.(t);
         console.info('[uyanış] çift alkış');
+        metric('alkış dinleyici', 0, `çift alkış · durum ${wstateRef.current}${commandRef.current ? ' · komut sürüyor' : ''}`);
         if (!calibRef.current) onDoubleClap();
       },
     }, paused)
-      .then(l => { if (alive) clapRef.current = l; else l.stop(); })
+      .then(l => {
+        if (!alive) { l.stop(); return; }
+        clapRef.current = l;
+        // Tanı: tarayıcı mikrofona gürültü bastırma/yankı engelleme uyguladıysa alkışın tiz kısmı silinir
+        const a = l.stream.getAudioTracks()[0]?.getSettings?.() ?? {};
+        metric('alkış dinleyici', 0, `açık · hassasiyet ${cfg.sens} · ${a.sampleRate ?? '?'} Hz · gürültü bastırma ${a.noiseSuppression ?? '?'} · yankı ${a.echoCancellation ?? '?'} · kazanç ${a.autoGainControl ?? '?'}`);
+      })
       .catch(err => { console.warn('[uyanış] mikrofon açılamadı', err); setMicError('Mikrofon açılamadı: izin verin ya da dinleyici cihazı değiştirin.'); });
     return () => { alive = false; clapRef.current?.stop(); clapRef.current = null; commandRef.current?.cancel(); };
   }, [listening, audioReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tanı: uykuya geçince bu cihazın alkış dinleyip dinlemediği sunucu loguna düşer
+  useEffect(() => {
+    if (wstate !== 'sleep') return;
+    metric('uyku durumu', 0, `cihaz ${device} · dinleyici ${wake?.listener ?? '—'} · mod ${wake?.mode ?? '—'} · açık ${wake?.enabled ?? '—'} · dinliyor ${listening} · ses ${voice.context?.state ?? 'yok'} · Ultron ${ultron?.mod ?? 'kapalı'}`);
+  }, [wstate, listening, audioReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Eşik ve ritim değişince dinleyiciyi yeniden başlatmadan uygula
   useEffect(() => {
@@ -2139,7 +2188,7 @@ export default function App() {
       )}
       {ultron?.mod === 'goz' && (
         <Suspense fallback={null}>
-          <UltronGozu gecis={!!ultron.gecis} girdi={gozGirdi} onKapat={() => setUltron(null)} onMic={toggleMic} dinliyor={core === 'listening'} />
+          <UltronGozu gecis={!!ultron.gecis} komutla={!!ultron.komutla} girdi={gozGirdi} nobetGirdi={gozNobetGirdi} cihaz={device} onKapat={() => setUltron(null)} onMic={toggleMic} dinliyor={core === 'listening'} />
         </Suspense>
       )}
       {ULTRON_KAYIT && (
