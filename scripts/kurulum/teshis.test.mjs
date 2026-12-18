@@ -49,5 +49,19 @@ e = envAyarla(e, 'PORT', '8788');
 e = envAyarla(e, 'YENI', '1');
 ok('.env: değer değiştirilir/eklenir, yorumlara dokunulmaz', e === 'PORT=8788\nUSER_NAME=Ayşe\n# yorum USER_NAME=x\nYENI=1\n' && envOku(e, 'USER_NAME') === 'Ayşe' && envOku('A="x y"', 'A') === 'x y', JSON.stringify(e));
 
+// Windows başlangıç betiği: PowerShell 5.1 programa giden argümandaki çift tırnakları siler (node -e '…"…"…' bozulur),
+// BOM'suz dosyada Türkçe harfler bozulur, .bat dosyaları CRLF ister
+{
+  const fs = await import('node:fs');
+  const url = f => new URL(f, import.meta.url);
+  const ps = fs.readFileSync(url('./node-hazirla.ps1'));
+  const metin = ps.toString('utf8');
+  const tirnakli = metin.split('\n').filter(l => /&\s*\$\w+\s+-e\s+'[^']*"/.test(l));
+  ok('Windows: node -e denetiminde çift tırnak yok (PowerShell 5.1 siler)', tirnakli.length === 0, tirnakli.join(' | '));
+  ok('Windows: node-hazirla.ps1 UTF-8 BOM ve CRLF', ps[0] === 0xef && ps[1] === 0xbb && ps[2] === 0xbf && !/[^\r]\n/.test(metin));
+  const bat = ['KUR-Windows.bat', 'BASLAT-Windows.bat', 'GUNCELLE-Windows.bat'].map(f => fs.readFileSync(url(`../../${f}`), 'utf8'));
+  ok('Windows: .bat dosyaları CRLF ve ASCII', bat.every(b => !/[^\r]\n/.test(b) && /^[\x00-\x7f]*$/.test(b)));
+}
+
 console.log(`\n${n - fail}/${n} geçti`);
 process.exit(fail ? 1 : 0);

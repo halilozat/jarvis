@@ -18,6 +18,21 @@ export function satirBol(metin: string, olc: (s: string) => number, genislik: nu
   return son;
 }
 
+/**
+ * Sesle eşli altyazı: cümle n satıra sığmıyorsa n satırlık sayfalara bölünür; gösterilen sayfa, sesin ilerleme oranına
+ * (0–1) göre harf sayısıyla orantılı seçilir. Böylece altyazı konuşmayı cümle cümle, sayfa sayfa izler.
+ */
+export function sayfaSec(satirlar: string[], n: number, oran: number): string[] {
+  if (satirlar.length <= n) return satirlar;
+  const sayfalar: string[][] = [];
+  for (let i = 0; i < satirlar.length; i += n) sayfalar.push(satirlar.slice(i, i + n));
+  const agirlik = sayfalar.map(s => s.join(' ').length);
+  const toplam = agirlik.reduce((a, b) => a + b, 0);
+  let hedef = Math.min(1, Math.max(0, oran)) * toplam;
+  for (let i = 0; i < sayfalar.length; i++) { if (hedef < agirlik[i] || i === sayfalar.length - 1) return sayfalar[i]; hedef -= agirlik[i]; }
+  return sayfalar[sayfalar.length - 1];
+}
+
 /** Float32 [-1,1] → 16 bit PCM (little-endian) */
 export function pcm16(f: Float32Array): Int16Array {
   const o = new Int16Array(f.length);

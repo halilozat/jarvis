@@ -14,8 +14,15 @@ if ($args.Count -gt 0 -and $args[0] -eq 'guncelle') { $Betik = 'guncelle.mjs'; $
 
 function Uygun($exe) {
   if (-not $exe -or -not (Test-Path $exe)) { return $false }
-  & $exe -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' 2>$null
-  return ($LASTEXITCODE -eq 0)
+  # Windows PowerShell 5.1 programa giden argümandaki çift tırnakları siler ve 'Stop' modunda programın hata
+  # çıktısını betiği durduran hataya çevirir: denetim tırnaksız yazılır, hata çıktısı yutulur, sonuç çıkış koduyla okunur.
+  $onceki = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $exe -e 'const[a,b]=process.versions.node.split(/[.]/).map(Number);process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } catch { return $false }
+  finally { $ErrorActionPreference = $onceki }
 }
 
 $Node = $null

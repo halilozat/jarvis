@@ -122,14 +122,16 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
 
   // ---------------------------------------------------------------- Olaylar
   const motorOlaylari = {
-    basladi(o: CalOge) {
+    basladi(o: CalOge, sure: number) {
       calanBas.current.set(o, kaydedici.current?.t() ?? 0);
       const s = d.current;
-      // Aynı konuşmanın cümleleri (girişi dahil) altyazıda birikir; konuşmacı değişince yeni altyazı
+      // Altyazı cümle cümle: her cümle sesi başladığında kendi başına görünür (uzunsa sesle sayfa sayfa ilerler).
+      // Aynı konuşmanın devamında ad ve belirme tekrar oynamaz.
       const onceki = s.altyazi;
       const a = altyaziAnahtar.current;
-      const ekle = !!onceki && onceki.kim === o.kim && (a === 'giris' || a === o.id);
-      s.altyazi = { kim: o.kim, metin: ekle ? `${onceki!.metin} ${o.metin}` : o.metin, atif: o.atif ?? (ekle ? onceki!.atif : null), t: ekle ? onceki!.t : performance.now() };
+      const ayni = !!onceki && onceki.kim === o.kim && (a === 'giris' || a === o.id);
+      const simdi = performance.now();
+      s.altyazi = { kim: o.kim, metin: o.metin, atif: o.atif ?? null, t: ayni ? onceki!.t : simdi, bas: simdi, sure: Math.max(300, sure * 1000) };
       altyaziAnahtar.current = o.tur === 'giris' ? 'giris' : o.id;
       if (o.kesen) s.flas = { kim: o.kim, t: performance.now() };
     },

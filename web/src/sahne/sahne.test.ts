@@ -1,6 +1,6 @@
 // Sahne Modu · istemci yardımcıları testi (tsx ile): altyazı satırları, PCM, planlı kesme kuyruğu, kısa kes,
 // cümle arası sessizlik, bölüm işaretleri. Çalıştır: npm run test:sahne
-import { ara, isaretEkle, sahneAcKomutu, kisaKes, pcm16, planliKes, satirBol, sessizSure, type Ogeler } from './yardim';
+import { ara, isaretEkle, sahneAcKomutu, kisaKes, pcm16, planliKes, satirBol, sayfaSec, sessizSure, type Ogeler } from './yardim';
 
 let fail = 0, n = 0;
 const ok = (ad: string, kosul: boolean, ayrinti = '') => { n++; if (!kosul) fail++; console.log(`${kosul ? '✓' : '✗'} ${ad}${ayrinti ? ` · ${ayrinti}` : ''}`); };
@@ -9,6 +9,11 @@ const olc = (s: string) => s.length * 10;
 ok('altyazı: kısa metin tek satır', satirBol('Merhaba efendim.', olc, 500).length === 1);
 const s = satirBol('bir iki üç dört beş altı yedi sekiz dokuz on on bir on iki on üç on dört', olc, 100, 2);
 ok('altyazı: uzun metinde son 2 satır, başta "…"', s.length === 2 && s[0].startsWith('…') && s[1].endsWith('dört'), JSON.stringify(s));
+{
+  const L = ['a1 a1 a1', 'a2 a2 a2', 'b1 b1 b1', 'b2 b2 b2', 'c1'];
+  ok('altyazı: sığan cümle olduğu gibi', sayfaSec(['x', 'y'], 2, 0.9).join('|') === 'x|y');
+  ok('altyazı: uzun cümle sesle sayfa sayfa (baş, orta, son)', sayfaSec(L, 2, 0).join('|') === 'a1 a1 a1|a2 a2 a2' && sayfaSec(L, 2, 0.6).join('|') === 'b1 b1 b1|b2 b2 b2' && sayfaSec(L, 2, 0.99).join('|') === 'c1' && sayfaSec(L, 2, 1.5).join('|') === 'c1');
+}
 ok('altyazı: tek uzun kelime taşsa da gösterilir', satirBol('çokuzunbirkelimeburadadır', olc, 50).length === 1);
 
 const p = pcm16(new Float32Array([0, 1, -1, 0.5, 2, -2]));

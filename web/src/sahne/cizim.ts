@@ -3,11 +3,12 @@
 // konuşanın renginde büyük altyazı; kısa tepkiler küçük ve soluk; geçmiş bölüme atıfta "↩ Bölüm N" etiketi.
 // Kayıt bu tuvalden alınır: geliştirici öğeleri burada çizilmez.
 import type { Kim } from './api';
-import { satirBol } from './yardim';
+import { satirBol, sayfaSec } from './yardim';
 
 export const G = 1920, Y = 1080;
 
-export interface Altyazi { kim: Kim | 'kullanici'; metin: string; atif?: number | null; t: number }
+/** t: belirme anı; bas/sure (ms): seslendirilen cümlenin başlangıcı ve süresi (varsa altyazı sesle sayfa sayfa ilerler) */
+export interface Altyazi { kim: Kim | 'kullanici'; metin: string; atif?: number | null; t: number; bas?: number; sure?: number }
 export interface CizimDurumu {
   baslik: string;
   bolumNo: number;
@@ -192,7 +193,9 @@ function altyazi(g: CanvasRenderingContext2D, d: CizimDurumu, t: number) {
   const renk = a.kim === 'kullanici' ? '#ffffff' : d.renk[a.kim];
   const ad = a.kim === 'kullanici' ? d.kullanici : d.ad[a.kim];
   g.font = '600 54px "Inter", system-ui, sans-serif';
-  const satirlar = satirBol(a.metin, s => g.measureText(s).width, 1560, 2);
+  const olc = (s: string) => g.measureText(s).width;
+  // Karakter cümlesi: sesle eşli sayfalar; kullanıcının canlı sözü: son iki satır (konuştukça kayar)
+  const satirlar = a.sure && a.bas !== undefined ? sayfaSec(satirBol(a.metin, olc, 1560, Infinity), 2, (t - a.bas) / a.sure) : satirBol(a.metin, olc, 1560, 2);
   const tabanY = 985;
   const ustY = tabanY - (satirlar.length - 1) * 68;
   g.globalAlpha = alfa;
