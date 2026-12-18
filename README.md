@@ -11,10 +11,17 @@ Bilgisayarda, tablette ve telefonda çalışan **tek** bir kişisel asistan. Bey
 
 ## Kurulum
 
-Gerekenler: Node.js 20+
+**En kolayı:** klasördeki **KUR-Mac.command** (Mac) ya da **KUR-Windows.bat** (Windows) dosyasına çift tıkla. Sihirbaz gerekeni sırayla kurar (Node.js yoksa onu da), hataları kendisi düzeltir ve Jarvis'i tarayıcıda açar. Ayrıntılar aşağıda, "Kolay Kurulum".
+
+**Güncellemek için:** **GUNCELLE-Mac.command** ya da **GUNCELLE-Windows.bat** dosyasına çift tıkla. Son sürümü indirir; ayarlarına ve hafızana dokunmaz. Ayrıntılar aşağıda, "Kolay Kurulum → Güncelleme".
+
+Terminalden: Node.js 20.19+ ya da 22.12+
 
 ```bash
-npm run setup          # bağımlılıkları kurar, server/.env dosyasını oluşturur
+npm run setup          # kurulum sihirbazı: bağımlılıklar, server/.env, port kontrolü (başlatmaz)
+npm run kur            # aynı sihirbaz, sorarak ilerler ve sonunda Jarvis'i başlatır
+npm run baslat         # hızlı kontrol + başlat (eksik varsa tamamlar)
+npm run guncelle       # son sürüme güncelle (git pull ya da GitHub'dan ZIP), sonra başlat
 ```
 
 Beyin (yapay zekâ servisi) uygulamanın içinden seçilir: ilk açılışta **Beyin** ekranı gelir (Ayarlar → Beyin). İstersen `server/.env`'den de verebilirsin:
@@ -25,7 +32,7 @@ AI_API_KEY=...
 # ya da eskisi gibi: ABACUS_API_KEY=...
 ```
 
-Anahtar yoksa uygulama **demo modunda** çalışır: hazır cevaplar + ücretsiz gerçek veriler (hava, TCMB kurları, gündem, Wikipedia). Ayrıntılar aşağıda, "Kolay Kurulum → Adım 5".
+Anahtar yoksa uygulama **demo modunda** çalışır: hazır cevaplar + ücretsiz gerçek veriler (hava, TCMB kurları, gündem, Wikipedia). Ayrıntılar aşağıda, "Kolay Kurulum → Adım 3".
 
 ## Çalıştırma
 
@@ -946,6 +953,22 @@ Jarvis'in yanına ikinci bir yapay zekâ karakteri, **Friday** gelir: şüpheci,
 
 **Testler:** `npm --prefix server run test:toplanti` (orkestratör: tur sınırı, uzlaşma eşiği, söz sırası, isimle hitap, kısa soru) · `npx tsx web/src/toplanti/canli.test.ts` (araya girme ≤ 200 ms, hoparlör sesi yanlış tetiklemez, ses tanıma geç dönse de ilk söz kaybolmaz) · `npm --prefix server run eval:toplanti` (gerçek modellerle 10 karar sorusu: Friday'in somut itirazı ve tekrar kontrolü; token harcar).
 
+### Sahne Modu (Jarvis + Ultron + Friday + siz, tek çekim)
+
+Toplantı Odası'nın üstüne kurulu, yayınlık bir sohbet sahnesi: Jarvis (camgöbeği halka, "efendim"), Ultron (kırmızı göz, soğuk ve alaycı) ve isteğe bağlı Friday (mor dalga, veriye bakan) sizinle ve birbirleriyle kesintisiz konuşur. Sahne tek çekimde kaydedilir; bölümler arasında hafıza taşınır ("Geçen sefer öyle demiştim, ama…").
+
+- **Açmak:** alt çubukta **Sahne Modu** düğmesi, "sahne modunu aç" ya da tarayıcıda `?sahne=1`. Bölümü seçin, **Sahneyi başlat**.
+- **Bölüm dosyası:** `server/data/sahne/bolumler/<slug>.json` → `{ "baslik", "konu", "katilimcilar": ["jarvis","ultron","friday"], "sorular": [...], "acilis_cumlesi"?, "sure_hedefi_dk" }`. Yeni bölüm için kod değişmez: dosyayı ekleyin, listede görünür (örnek: `server/config/sahne-ornek-bolum.json`, ilk açılışta kopyalanır). Hatalı dosya listede açıklamasıyla görünür.
+- **Söz sırası (yönetmen, kurallı, < 1 ms):** adıyla seslenilen konuşur; genel soruda en uygun karakter cevaplar, en fazla bir kısa karşılık gelir, söz size döner; siz konuşmadan karakterler arası en fazla 3 tur; aynı anda iki karakter tam sesle konuşmaz.
+- **Sesli komutlar (modele gitmez):** "Ultron, sen ne düşünüyorsun?" / "Friday, cevap ver" · "kısa kes" · "sus" · "konuyu değiştirelim" / "sıradaki soru" · "son sözler" · "bunu unutma" · "bunu unut" · "sahneyi kapat". **Tuşlar:** 1/2/3 sözü Jarvis/Ultron/Friday'e verir, **N** sıradaki soru, **Esc** sus, **L** geliştirici öğelerini gizler (kayda zaten girmezler).
+- **İnsansı akış:** siz susar susmaz karakterin önceden seslendirilmiş kısa girişi çalar ("Efendim, aslında…"); asıl cevap akışla arkasından gelir ve model hangi girişin çaldığını bilir (tekrar etmez, çelişmez). Siz konuşurken cevap taslağı hazırlanmaya başlar. Ara sıra planlı söz kesme ("Jarvis, dur…": konuşan ilk cümlesinden sonra susar, sonra dönebilir) ve −12 dB kısa tepkiler ("Hmm.", "Hah."). Sınırlar: dakikada en fazla 1 kesme ve 2 tepki; karakterler sizin sözünüzü asla kesmez; aynı karakter art arda iki turda espri yapmaz, sahne başına ~5 espri. Siz araya girince konuşan ~30 ms'de susar.
+- **Doğruluk:** sayılar uydurulmaz ("doğrulanamadı" denir). Doğrudan alıntı yalnızca `server/data/sahne/alintilar.json` listesinden (`{söz, sahibi, kaynak, url}`); listede olmayan atıflı alıntıyı sunucu "Bir düşünürün dediği gibi, …" diye yumuşatır. Repliklerin hepsi özgündür: film repliği ya da oyuncu taklidi yok.
+- **Hafıza:** sahne içinde tam döküm (kesilen cümleler "sözü kesildi" olarak) + son 30 tur birebir + ~10 turda bir güncellenen "şimdiye kadar" özeti + özetlenmeyen "öne çıkanlar". Sahne kapanınca bölüm özeti (tutumlar ve en güçlü argümanlar, sizin görüşleriniz, çözülmeyenler, espriler/lakaplar, sonraya kalanlar) ve karakter hafızası (görüşler, ilişkiler, süregelen şakalar, fikir değişimleri) `server/data/sahne/hafiza/` altına yazılır. Yeni bölümde karakter hafızası + son 3 özet + ilgili eski parçalar yüklenir. Hafızada olmayan bir geçmişe atıf yakalanır ve cümle atıfsız yeniden ürettirilir; doğru atıflarda altyazının altında **↩ Bölüm N** etiketi çıkar. Profiliniz (Hakkımda) salt okunur verilir, sahne ona yazmaz. **Hafıza** panelinden görüntüleyip düzenleyebilir, silebilirsiniz; "bunu unut" ve panelden silme ondan türetilen özet cümlelerini de siler.
+- **Kayıt:** `server/data/sahne/kayitlar/<tarih>_<slug>/` → `video.webm` (sahne tuvali 1920×1080, 30 fps + ses miksi), `kullanici.wav`, `jarvis.wav`, `ultron.wav`, `friday.wav` (aynı uzunlukta, kurguda üst üste konur), `dokum.srt` (konuşan adlarıyla), `dokum.txt`, `chapters.txt` (YouTube "00:00 Başlık" biçimi; her soru ve "Son sözler" bir bölüm) ve `ozet.md`. Tarayıcı kaydında webm süresi başlıkta yazmaz; bazı kurgu programları için `ffmpeg -i video.webm -c copy video.mkv` ile kutusu değiştirilebilir.
+- **Ayarlar:** **Doğallık ve hız** panelinde espri, söz kesme, tepki ve geçmişe atıf sıklığı ile karakter başına konuşma hızı (ElevenLabs; varsayılan Jarvis 1,08 · Friday 1,12 · Ultron 1,0) → `server/data/sahne/ayar.json`. Varsayılanlar, giriş/tepki listeleri ve renkler `server/config/sahne.json`; karakter promptları `server/prompts/sahne_*.md`. Ultron'un modeli `ULTRON_MODEL` (boşsa Jarvis'in modeli). Sesler Toplantı Odası/Ultron ile aynıdır; seçili ses yoksa o karakterin altyazısı sessiz geçer (tarayıcı sesine düşmez).
+- **Gecikme:** giriş sesleri seçim ekranında sunucuda ısınıp diske yazılır, siz sustuğunuz anda çalar; ilk ses ≈ sessizlik eşiği (varsayılan 550 ms, seçim ekranında ayarlanır) + birkaç on ms. Geliştirici şeridinde her turun "ilk ses" süresi görünür. Model ya da ses hatasında karakter tek cümlelik yedek repliğiyle geçer, hata kaydedilir.
+- **Testler:** `npm run test:sahne` (yönetmen kuralları, komutlar, bölüm dosyası, chapters zamanlaması, kesme/tepki sınırları, alıntı süzgeci, giriş uyumu, 40 turluk hafıza, özet, "bunu unut", uydurma atıf yakalama ve sahte modelle iki ardışık bölüm: 2. bölüm 1.'ye doğru atıf yapar).
+
 ### Ultron Paketi (Savaş Modu + Ultron'un Gözü)
 
 İki bağlantılı modül. Sisteme üçüncü bir yapay zekâ, **Ultron**, "uyanır": Jarvis'le konuşur, sinematik bir animasyonla arayüzü ele geçirir ve ardından onun gücüyle dünyayı canlı izlemeye başlar. Ultron tamamen özgün, soyut bir parçacık/enerji varlığıdır; film karakterinin yüzü, tasarımı, logosu, görüntüsü, müziği ya da repliği kullanılmaz.
@@ -1123,13 +1146,12 @@ Sistem prompt'u: `server/src/prompt.ts` (açıklamalı hâli: `docs/jarvis-syste
 
 *Yazılımcı değilsen bu bölüm senin için.*
 
-Bu rehber, daha önce hiç kod çalıştırmamış biri için hazırlandı. Adımları sırayla izlersen yaklaşık **15-20 dakikada** Jarvis bilgisayarında çalışır.
+Bu rehber, daha önce hiç kod çalıştırmamış biri için hazırlandı. Jarvis'in içinde bir **kurulum sihirbazı** var: dosyaya çift tıklarsın, gerekeni sırayla kurar, karşılaştığı hataları kendisi çözer ve Jarvis'i tarayıcıda açar. Yaklaşık **5-10 dakika** sürer.
 
 > **Kısaca ne yapacağız?**
-> 1. Bilgisayara Node.js kuracağız (Jarvis'i çalıştıran program).
-> 2. Jarvis'i GitHub'dan indireceğiz.
-> 3. Tek bir komutla Jarvis'i başlatacağız.
-> 4. Uygulamanın içinden ücretsiz bir beyin seçeceğiz (Google Gemini ya da Groq; istersen anahtarsız demo).
+> 1. Jarvis'i GitHub'dan indirip ZIP'i açacağız.
+> 2. **KUR** dosyasına çift tıklayacağız. Gerisini sihirbaz yapar.
+> 3. Uygulamanın içinden ücretsiz bir beyin seçeceğiz (Google Gemini ya da Groq; istersen anahtarsız demo).
 
 ---
 
@@ -1137,96 +1159,68 @@ Bu rehber, daha önce hiç kod çalıştırmamış biri için hazırlandı. Adı
 
 **Gerekenler:**
 - Mac ya da Windows bilgisayar
-- İnternet bağlantısı
+- İnternet bağlantısı ve 2 GB boş disk alanı
 - **Para gerekmez.** Beyin için ücretsiz bir Google Gemini ya da Groq anahtarı yeter (kart bilgisi istemez). Ücretli servisler (OpenAI, Claude, OpenRouter, Abacus.AI) isteğe bağlı.
 
 **Anahtarsız da deneyebilirsin:** Jarvis **demo modunda** açılır; hava, döviz, gündem manşetleri, Wikipedia, haber merkezi ve El Kontrolü gerçek verilerle çalışır.
 
 ---
 
-### Adım 1: Node.js'i kur
-
-Node.js, Jarvis'i bilgisayarında çalıştıran ücretsiz bir programdır.
-
-1. **https://nodejs.org** adresine git.
-2. **LTS** yazan sürümü indir (yeşil düğme).
-3. İndirilen dosyayı aç ve kurulumu "İleri / Continue" diyerek tamamla. Hiçbir ayarı değiştirmene gerek yok.
-
-**Kurulduğunu kontrol et:**
-- **Mac:** Spotlight'ı aç (⌘ + Boşluk), **Terminal** yaz ve aç.
-- **Windows:** Başlat menüsüne **PowerShell** yaz ve aç.
-
-Açılan pencereye şunu yaz ve Enter'a bas:
-
-```
-node -v
-```
-
-`v22.x.x` gibi bir sürüm numarası görüyorsan tamamdır. "Komut bulunamadı" gibi bir hata alırsan pencereyi kapatıp yeniden aç ve tekrar dene.
-
----
-
-### Adım 2: Jarvis'i indir
+### Adım 1: Jarvis'i indir
 
 1. **https://github.com/halilozat/jarvis** adresine git.
 2. Yeşil **Code** düğmesine tıkla → **Download ZIP**.
-3. İndirilen ZIP dosyasına çift tıklayıp aç.
-4. Çıkan klasörün adını **jarvis** yap ve kolay bulacağın bir yere taşı. Örneğin **Masaüstü**.
+3. ZIP dosyasını aç:
+   - **Mac:** İndirilen ZIP'e çift tıkla.
+   - **Windows:** ZIP'e **sağ tıkla → Tümünü ayıkla → Ayıkla**. ZIP'in içinden doğrudan çalıştırma; önce mutlaka ayıkla.
+4. Çıkan klasörün adını **jarvis** yap ve kolay bulacağın bir yere taşı, örneğin **Masaüstü**. Windows'ta **OneDrive** klasörü yerine `C:\jarvis` gibi bir yer daha sorunsuzdur.
 
 ---
 
-### Adım 3: Jarvis'i kur
+### Adım 2: Kurulum sihirbazını çalıştır
 
-Terminal'de (Mac) ya da PowerShell'de (Windows) Jarvis klasörüne gitmemiz gerekiyor.
+**jarvis** klasörünü aç ve şu dosyaya çift tıkla:
 
-**Mac:**
-```
-cd ~/Desktop/jarvis
-```
+| Mac | Windows |
+|---|---|
+| **KUR-Mac.command** | **KUR-Windows.bat** |
 
-**Windows:**
-```
-cd $HOME\Desktop\jarvis
-```
+> **Mac "açılamıyor, geliştirici doğrulanamadı" derse:** dosyaya **sağ tıkla → Aç → Aç**. Bu seçenek çıkmazsa **Sistem Ayarları → Gizlilik ve Güvenlik** sayfasının altındaki **Yine de Aç** düğmesine bas, sonra dosyayı yeniden aç. Bunu yalnızca ilk seferde yaparsın.
+>
+> **Windows "Windows bilgisayarınızı korudu" derse:** **Ek bilgi → Yine de çalıştır** de.
 
-> Klasörü Masaüstü dışında bir yere koyduysan: `cd ` yazıp bir boşluk bırak, sonra klasörü sürükleyip pencerenin içine bırak ve Enter'a bas.
+Açılan pencerede sihirbaz adım adım ilerler ve her adımda ne yapacağını söyleyip sorar. **Enter** = evet.
 
-Şimdi kurulumu başlat:
+1. **Node.js:** Jarvis'i çalıştıran program. Bilgisayarında yoksa ya da eskiyse sihirbaz resmi nodejs.org paketini **yalnızca jarvis klasörünün içine** kurar. Yönetici şifresi istemez, bilgisayarındaki başka hiçbir şeyi değiştirmez.
+2. **Bilgisayar kontrolü:** klasör, disk alanı, internet.
+3. **Paketler:** Jarvis'in parçalarını indirir. İlk seferde birkaç dakika sürebilir.
+4. **Ayar dosyası:** `server/.env` dosyasını oluşturur ve Jarvis'in sana nasıl hitap edeceğini sorar (boş bırakabilirsin).
+5. **Portlar:** Jarvis'in kullanacağı portlar doluysa boş birini seçer.
+6. **Başlatma:** Jarvis'i açar ve tarayıcında gösterir.
 
-```
-npm run setup
-```
+**Hata çıkarsa:** Sihirbaz bilinen hataları kendisi düzeltip yeniden dener: bağlantı kopması, bozuk indirme, paket uyumsuzluğu, kilitli dosyalar, başka bilgisayardan kopyalanmış paketler, dolu portlar. Düzeltemediği bir şey olursa ne yapacağını Türkçe söyler. Yine çözülmezse klasördeki **kurulum-gunlugu.txt** dosyasını gönder; içinde kişisel klasör adın ve anahtarların gizlenir.
 
-Bu birkaç dakika sürebilir, ekranda çok sayıda yazı akacak. Normaldir. Bittiğinde yeniden komut yazabileceğin satır gelir.
-
----
-
-### Adım 4: Jarvis'i başlat 🚀
-
-Aynı pencereye yaz:
-
-```
-npm run dev
-```
-
-Birkaç saniye sonra tarayıcında (tercihen **Google Chrome**) şu adresi aç:
-
-```
-http://localhost:5173
-```
-
-Jarvis karşında! İlk açılışta **Beyin** ekranı gelir (bir sonraki adım). Mikrofon izni isterse **İzin ver** de.
+Jarvis açıldığında tarayıcıda (tercihen **Google Chrome**) **http://localhost:5173** adresi gelir. İlk açılışta **Beyin** ekranı çıkar (Adım 3). Mikrofon izni isterse **İzin ver** de.
 
 Dene:
 - 🎙️ Mikrofon düğmesine bas (bilgisayarda **boşluk tuşu**) ve **"Jarvis, interneti tara ve bana gündemi özetle"** de.
 - Ya da alttaki kutuya yazarak sor.
 
-**Kapatmak için:** Terminal/PowerShell penceresinde **Ctrl + C**.
-**Bir dahaki sefere açmak için:** Adım 3'teki `cd` komutuyla klasöre git, sonra `npm run dev`.
+**Kapatmak için:** sihirbaz penceresinde **Ctrl + C** ya da pencereyi kapat.
+**Bir dahaki sefere açmak için:** **BASLAT-Mac.command** ya da **BASLAT-Windows.bat** dosyasına çift tıkla. Kısa bir kontrol yapar, eksik bir şey varsa tamamlar ve Jarvis'i açar.
+
+<details>
+<summary><b>Elle kurmak istersen (Terminal / PowerShell)</b></summary>
+
+1. https://nodejs.org adresinden **LTS** sürümünü kur. Terminal'de (Mac) ya da PowerShell'de (Windows) `node -v` yaz; `v22.x.x` gibi bir sürüm görmelisin.
+2. Jarvis klasörüne git: `cd ` yazıp bir boşluk bırak, klasörü pencereye sürükleyip bırak ve Enter'a bas.
+3. `npm run kur` yaz. Aynı sihirbaz çalışır ve sonunda Jarvis'i başlatır. Sonraki seferlerde `npm run baslat` ya da `npm run dev` yeterli.
+
+</details>
 
 ---
 
-### Adım 5: Beynini seç (ücretsiz)
+### Adım 3: Beynini seç (ücretsiz)
 
 Jarvis'in beyni bir yapay zekâ servisidir. İlk açılışta gelen **Beyin** ekranında birini seç (sonradan **Ayarlar → Beyin → Değiştir**):
 
@@ -1255,13 +1249,35 @@ Jarvis'in beyni bir yapay zekâ servisidir. İlk açılışta gelen **Beyin** ek
 
 ---
 
+### Güncelleme
+
+Jarvis'e yeni özellikler geldiğinde **GUNCELLE-Mac.command** (Mac) ya da **GUNCELLE-Windows.bat** (Windows) dosyasına çift tıkla. Önce açık olan Jarvis penceresini Ctrl+C ile kapat.
+
+- **ZIP ile indirdiysen:** sihirbaz GitHub'dan son sürümü indirir ve yalnızca değişen dosyaları yazar. Yeni ZIP indirip klasör değiştirmene gerek yok.
+- **git ile indirdiysen:** `git pull` yapar. Kendi değiştirdiğin dosyalar güncellemeyle çakışırsa hiçbir şeyi değiştirmeden durur.
+- **Dokunmadıkları:** `server/.env` (anahtarların, adın), `server/data` (hafıza, kayıtlar) ve Jarvis klasörüne kurulan Node.js.
+- **Yedek:** üzerine yazılan dosyaların eski hali `.guncelleme/yedek` klasöründe kalır. Dosyalar yazılırken ya da yeni paketler kurulurken bir sorun çıkarsa sihirbaz kendiliğinden eski sürüme döner.
+- **Sonra:** yeni sürüm yeni paket istiyorsa onları kurar ve Jarvis'i başlatır.
+
+**BASLAT** ile açtığında GitHub'da yeni bir sürüm varsa pencerede haber verir. ZIP ile indirilmiş klasörlerde bu uyarı ilk güncellemeden sonra çalışır, çünkü sihirbaz sürümü o zaman öğrenir.
+
+> Eski bir ZIP'te GUNCELLE dosyası yoksa son ZIP'i bir kez indir ve eski klasördeki `server/.env` dosyasıyla `server/data` klasörünü yenisine kopyala. Sonraki güncellemeler GUNCELLE ile yapılır.
+
 ### Sık karşılaşılan sorunlar
 
-**"npm: command not found" / "npm tanınmıyor"**
-Node.js kurulduktan sonra Terminal/PowerShell penceresini kapatıp yeniden aç. Olmadıysa bilgisayarı yeniden başlat.
+Kurulumla ilgili hataların çoğunu sihirbaz kendisi çözer. Önce **KUR** dosyasını bir kez daha çalıştırmayı dene.
 
-**"No such file or directory" / "Yol bulunamadı"**
-Doğru klasörde değilsin. Adım 3'teki "klasörü sürükleyip bırak" yöntemini kullan.
+**Mac: "KUR-Mac.command açılamıyor"**
+Dosyaya sağ tıkla → **Aç** → **Aç**. Olmazsa **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**. Hâlâ açılmazsa Terminal'i aç, `bash ` yazıp bir boşluk bırak, KUR-Mac.command dosyasını pencereye sürükle ve Enter'a bas.
+
+**Windows: pencere açılıp hemen kapanıyor ya da "Jarvis klasörü eksik" diyor**
+ZIP'i ayıklamadan içinden çalıştırmışsın. ZIP'e sağ tıkla → **Tümünü ayıkla**, sonra çıkan klasördeki KUR-Windows.bat dosyasını çalıştır.
+
+**"Dosya kilitli" / "EPERM" / "EBUSY" (Windows)**
+OneDrive ya da antivirüs dosyaları tutuyor. Sihirbaz yeniden dener. Olmazsa jarvis klasörünü `C:\jarvis` gibi OneDrive dışında bir yere taşı ve KUR dosyasını oradan çalıştır.
+
+**"İnternet bağlantısı" / "sertifika" hatası**
+İş ya da okul ağında, VPN'de ya da bazı güvenlik programlarında paket sunucusu engellenebiliyor. Ev ağından ya da telefonun internet paylaşımından dene.
 
 **Jarvis açılıyor ama üstte DEMO yazıyor**
 Henüz beyin eklenmemiş. **DEMO · beyin ekle** rozetine bas, bir servis seç ve anahtarı yapıştır.
@@ -1275,8 +1291,11 @@ Chrome'da adres çubuğunun solundaki kilit simgesine tıkla → Mikrofon → İ
 **Ses robotik geliyor**
 Bu, tarayıcının kendi sesi. Daha doğal bir ses için Jarvis'te ☰ → Ayarlar → Ses bölümünden bir seslendirici seç. Ayrıntılar yukarıdaki "Seslendiren" bölümünde.
 
-**"Port 5173 is in use"**
-Jarvis zaten açık. Diğer Terminal penceresini kapat ya da tarayıcıda adresi yenile.
+**Adres 5173 değil, 5174 gibi başka bir numara**
+5173 başka bir program tarafından kullanılıyor; sihirbaz Jarvis'i bir sonraki boş portta açar ve doğru adresi pencerede yazar. Jarvis zaten açıksa sihirbaz bunu fark eder ve yalnızca tarayıcıyı açar.
+
+**Hâlâ çözülmediyse**
+jarvis klasöründeki **kurulum-gunlugu.txt** dosyasını (güncellemede sorun olduysa **guncelleme-gunlugu.txt**) gönder. Kişisel klasör adın ve anahtarların içinde gizlenir.
 
 ---
 

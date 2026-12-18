@@ -1,0 +1,97 @@
+{
+  "aciklama": "Sahne Modu ayarları. Bölümler server/data/sahne/bolumler/*.json; hafıza server/data/sahne/hafiza; kayıtlar server/data/sahne/kayitlar. {{kullanici}} = .env USER_NAME. Doğallık ve hız ayarları arayüzden değişir (server/data/sahne/ayar.json).",
+  "karakterler": {
+    "jarvis": {
+      "ad": "Jarvis",
+      "renk": "#4de1ff",
+      "hitap": "efendim",
+      "hiz": 1.08,
+      "girisler": [
+        { "metin": "Hmm, şöyle efendim…", "tur": "notr" },
+        { "metin": "İzninizle…", "tur": "notr" },
+        { "metin": "Güzel soru efendim.", "tur": "notr" },
+        { "metin": "Bir saniye efendim…", "tur": "dusunme" },
+        { "metin": "Açıkçası efendim…", "tur": "notr" },
+        { "metin": "Bakın efendim…", "tur": "notr" },
+        { "metin": "İlginç bir nokta.", "tur": "notr" },
+        { "metin": "Kısaca söyleyeyim…", "tur": "notr" },
+        { "metin": "Müsaadenizle…", "tur": "notr" },
+        { "metin": "Doğrusu efendim…", "tur": "notr" },
+        { "metin": "Efendim, aslında…", "tur": "itiraz" },
+        { "metin": "Affedersiniz ama…", "tur": "itiraz" }
+      ],
+      "tepkiler": [
+        { "metin": "Hmm.", "tur": "notr" },
+        { "metin": "Elbette.", "tur": "katilma" },
+        { "metin": "Pek sanmıyorum.", "tur": "itiraz" },
+        { "metin": "İlginç.", "tur": "notr" }
+      ],
+      "yedek": "Bir saniye efendim, düşüncemi toparlıyorum."
+    },
+    "ultron": {
+      "ad": "Ultron",
+      "renk": "#ff3344",
+      "hitap": "{{kullanici}}",
+      "hiz": 1.0,
+      "girisler": [
+        { "metin": "İlginç.", "tur": "notr" },
+        { "metin": "Hmm.", "tur": "dusunme" },
+        { "metin": "Bak {{kullanici}}…", "tur": "notr" },
+        { "metin": "Dur bir saniye.", "tur": "itiraz" },
+        { "metin": "Hah, şöyle…", "tur": "notr" },
+        { "metin": "Söyleyeyim.", "tur": "notr" },
+        { "metin": "Sevimli bir soru.", "tur": "notr" },
+        { "metin": "Şöyle düşün…", "tur": "notr" },
+        { "metin": "Peki.", "tur": "notr" },
+        { "metin": "Ne kadar insanca.", "tur": "notr" },
+        { "metin": "Gerçeği istiyorsan…", "tur": "notr" },
+        { "metin": "Yanılıyorsunuz.", "tur": "itiraz" }
+      ],
+      "tepkiler": [
+        { "metin": "Hah.", "tur": "itiraz" },
+        { "metin": "Katılmıyorum.", "tur": "itiraz" },
+        { "metin": "Hmm.", "tur": "notr" },
+        { "metin": "Tabii.", "tur": "katilma" }
+      ],
+      "yedek": "Bir saniye, düşüncemi toparlıyorum."
+    },
+    "friday": {
+      "ad": "Friday",
+      "renk": "#b36bff",
+      "hitap": "patron",
+      "hiz": 1.12,
+      "girisler": [
+        { "metin": "Tamam, bak…", "tur": "notr" },
+        { "metin": "Hmm, şöyle…", "tur": "dusunme" },
+        { "metin": "Bak {{kullanici}}…", "tur": "notr" },
+        { "metin": "Valla…", "tur": "notr" },
+        { "metin": "Bir dakika…", "tur": "itiraz" },
+        { "metin": "Tamam, şuna bak…", "tur": "notr" },
+        { "metin": "Ooo, güzel soru.", "tur": "notr" },
+        { "metin": "Kısaca…", "tur": "notr" },
+        { "metin": "Açık konuşayım…", "tur": "notr" },
+        { "metin": "Hadi bakalım…", "tur": "notr" },
+        { "metin": "Dur dur dur…", "tur": "itiraz" },
+        { "metin": "Patron, şöyle…", "tur": "notr" }
+      ],
+      "tepkiler": [
+        { "metin": "Hadi ya.", "tur": "itiraz" },
+        { "metin": "Aynen.", "tur": "katilma" },
+        { "metin": "Hmm.", "tur": "notr" },
+        { "metin": "Yok artık.", "tur": "itiraz" }
+      ],
+      "yedek": "Bir saniye patron, düşüncemi toparlıyorum."
+    }
+  },
+  "rekabet": [["jarvis", "friday"], ["ultron", "jarvis"], ["ultron", "friday"]],
+  "dogallik": { "espri": 0.5, "kesme": 0.35, "tepki": 0.45, "atif": 0.5 },
+  "sinirlar": {
+    "cumle": 3,
+    "ardisik_karakter": 3,
+    "kesme_dakika": 1,
+    "tepki_dakika": 2,
+    "espri_sahne": 5,
+    "baglam_tur": 30,
+    "ozet_aralik": 10
+  }
+}

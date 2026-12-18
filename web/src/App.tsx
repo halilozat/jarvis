@@ -30,6 +30,8 @@ import type { GokCmd } from './sky/GokyuzuModu';
 import { bekciDemo, type Analiz as BekciAnaliz } from './bekci/api';
 import { toplantiBaslat, toplantiBitir, toplantiKes, toplantiOlayi } from './toplanti/api';
 import { toplantiKomutu } from './toplanti/komutlar';
+import { sahneOlayi } from './sahne/api';
+import { sahneAcKomutu } from './sahne/yardim';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
@@ -86,6 +88,7 @@ const Kitapligim = lazy(() => import('./library/Kitapligim'));
 const GokyuzuModu = lazy(() => import('./sky/GokyuzuModu'));
 const BekciPanel = lazy(() => import('./bekci/BekciPanel'));
 const ToplantiOdasi = lazy(() => import('./toplanti/ToplantiOdasi'));
+const SahneModu = lazy(() => import('./sahne/SahneModu'));
 const SavasModu = lazy(() => import('./ultron/SavasModu'));
 const UltronGozu = lazy(() => import('./ultron/goz/UltronGozu'));
 const UltronKayit = lazy(() => import('./ultron/UltronKayit'));
@@ -113,6 +116,8 @@ const GOK_SIM = /(g[öo]ky[üu]z[üu]\s+)?sim[üu]lasyon(u|una)?\s*(a[çc]|ge[ç
 const BEKCI_PARAM = new URLSearchParams(location.search).get('bekci');
 /** Toplantı Odası: ?toplanti=1 canlı toplantı · ?toplanti=demo kayıtlı tartışma senaryosu (LLM yok, ses gerçek) */
 const TOPLANTI_PARAM = new URLSearchParams(location.search).get('toplanti');
+/** Sahne Modu: ?sahne=1 doğrudan bölüm seçimiyle açılır */
+const SAHNE_PARAM = new URLSearchParams(location.search).get('sahne') === '1';
 /** Ultron Paketi: ?ultron=savas|goz · ?ultron-final=A|B · ?ultron-preview=28.5 (tek kare) · ?ultron-record=war|eye|full&aspect=9:16 (kayıt) */
 const ULTRON_Q = new URLSearchParams(location.search);
 const ULTRON_ILK = ULTRON_Q.get('ultron');
@@ -229,6 +234,9 @@ export default function App() {
   const [toplanti, setToplanti] = useState<{ canli: boolean } | null>(TOPLANTI_PARAM === '1' ? { canli: true } : TOPLANTI_PARAM === 'demo' ? { canli: false } : null);
   const toplantiRef = useRef(toplanti);
   toplantiRef.current = toplanti;
+  const [sahne, setSahne] = useState(SAHNE_PARAM);
+  const sahneRef = useRef(sahne);
+  sahneRef.current = sahne;
   const toplantiDemoBasladi = useRef(false);
   useEffect(() => {
     if (TOPLANTI_PARAM !== 'demo' || toplantiDemoBasladi.current || !connected) return;
@@ -814,6 +822,8 @@ export default function App() {
       if (e.type === 'kitap_tarzi') { setOneriKey(k => k + 1); return; }
       // Bekçi: gelen mesaj analizi canlı; tehlikelide masaüstü uyarıyı seçili sesle söyler, çekirdek kırmızıya döner
       // Toplantı Odası: olaylar panele; panel yalnızca toplantıyı başlatan cihazda açılır
+      // Sahne Modu: olaylar panele (panel yalnızca sahneyi başlatan cihazda açıktır)
+      if (e.type === 'sahne') { sahneOlayi(e as any); return; }
       if (e.type === 'toplanti') {
         toplantiOlayi(e as any);
         if (e.olay === 'acildi' && (e.origin ? e.origin === clientId : device === 'masaustu')) {
@@ -1128,6 +1138,7 @@ export default function App() {
       else { setGok(true); speakLine('Gece gökyüzü modu açık efendim. Bir fotoğraf seçin ya da çekin.'); }
       return;
     }
+    if (!image && sahneAcKomutu(t)) { voice.unlock(); voice.stop(); setInput(''); setInterim(''); setSahne(true); return; }
     // Toplantı Odası: aç / tartışın / bitir / dur (modele gitmez). Karar sorularını sunucu tanır.
     const tk = !image ? toplantiKomutu(t, !!toplantiRef.current) : null;
     if (tk) {
@@ -1604,6 +1615,7 @@ export default function App() {
   // Masaüstünde boşluk tuşu = bas-konuş (yazı alanı odakta değilken). Çekim kolaylığı: W = test uyanışı, S = uyku.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (sahneRef.current) return; // Sahne Modu kendi tuşlarını kullanır
       if (e.key === 'Escape') { if (videoRef.current) setVideo(null); else stopPlayback(); return; }
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'KeyY' && e.shiftKey && !e.repeat) { voice.unlock(); void kodAtolyesiBaslat(); return; }
@@ -1763,7 +1775,7 @@ export default function App() {
   }, [wake?.uzaktanGuc?.acik, voiceSel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Uzaktan güç: dinleyen cihaz (tablet) "bilgisayarı aç / kapat" komutlarını sürekli dinler ----
-  const gucDinle = !!wake?.uzaktanGuc?.acik && device === wake.uzaktanGuc.dinleyen && core === 'idle' && wstate === 'awake' && !ultron && !voiceLoop && !hands && !toplanti;
+  const gucDinle = !!wake?.uzaktanGuc?.acik && device === wake.uzaktanGuc.dinleyen && core === 'idle' && wstate === 'awake' && !ultron && !voiceLoop && !hands && !toplanti && !sahne;
   useEffect(() => {
     if (!gucDinle) return;
     const ctx = voice.context;
@@ -1976,6 +1988,9 @@ export default function App() {
           </button>
           <button className="icon-btn cam" onClick={() => { voice.unlock(); setToplanti({ canli: false }); }} aria-label="Toplantı Odası" title="Toplantı Odası">
             <svg viewBox="0 0 24 24"><circle cx="7.5" cy="10" r="3.5" /><circle cx="16.5" cy="10" r="3.5" /><path d="M2.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5" /></svg>
+          </button>
+          <button className="icon-btn cam" onClick={() => { voice.unlock(); voice.stop(); setSahne(true); }} aria-label="Sahne Modu" title="Sahne Modu">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2" /><circle cx="8" cy="11" r="2" /><circle cx="16" cy="11" r="2" /><path d="M8 21h8M12 17v4" /></svg>
           </button>
           <button className="icon-btn cam" onClick={() => setBekci(true)} aria-label="Bekçi" title="Bekçi (B)">
             <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
@@ -2194,6 +2209,11 @@ export default function App() {
       {ULTRON_KAYIT && (
         <Suspense fallback={null}>
           <UltronKayit mod={ULTRON_KAYIT} />
+        </Suspense>
+      )}
+      {sahne && (
+        <Suspense fallback={null}>
+          <SahneModu onClose={() => setSahne(false)} />
         </Suspense>
       )}
       {toplanti && (

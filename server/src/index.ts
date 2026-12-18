@@ -14,6 +14,7 @@ import { beyinRouter } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
 import { bekciRouter, initBekci } from './bekci/index.js';
 import { baslat as toplantiBaslat, initToplanti, otomatikTartisma, toplantiBeyinDegisti, toplantiRouter } from './toplanti/index.js';
+import { initSahne, sahneRouter } from './sahne/index.js';
 import { initUltron, ultronRouter } from './ultron/index.js';
 import {
   BROWSER, DEFAULT_RATE, clampRate, defaultVoice, isRoutedModel, loadCatalog, preview, providerVoices, synthesize, ttsEnabled, voiceId, warmOpening,
@@ -129,6 +130,7 @@ initLab(broadcast);
 initGok(broadcast);
 initBekci(broadcast);
 initToplanti(broadcast, { jarvisSes: () => currentVoice() });
+initSahne(broadcast, { jarvisSes: () => currentVoice() });
 initUltron({ jarvisSes: () => currentVoice(), broadcast });
 initNewsCenter(broadcast);
 initAdvisor(broadcast);
@@ -283,6 +285,7 @@ app.use(cameraRouter());
 app.use(gokRouter());
 app.use(bekciRouter());
 app.use(toplantiRouter());
+app.use(sahneRouter());
 app.use(ultronRouter());
 app.use(beyinRouter({
   korumali: !!ACCESS_TOKEN,

@@ -45,6 +45,8 @@ async function ultronSesBul() {
   } catch (e) { console.warn('[ultron] ses listesi alınamadı:', (e as Error).message); }
 }
 const ultronSes = (): VoiceSel | null => (ultronId && elevenReady() ? { model: process.env.ULTRON_VOICE_MODEL?.trim() || ELEVEN_MODEL, voice: ultronId, speed: 0.94 } : null);
+/** Sahne Modu: Ultron'un sesi (ElevenLabs yoksa null) */
+export const ultronSesi = () => ultronSes();
 
 // ---------------------------------------------------------------- A · Savaş Modu
 

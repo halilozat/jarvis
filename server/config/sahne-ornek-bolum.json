@@ -1,0 +1,12 @@
+{
+  "baslik": "Yapay zekâ işimizi elimizden alacak mı?",
+  "konu": "Yapay zekânın işler, meslekler ve insanların gündelik hayatı üzerindeki etkisi",
+  "katilimcilar": ["jarvis", "ultron", "friday"],
+  "sorular": [
+    "Yapay zekâ önümüzdeki on yılda en çok hangi meslekleri değiştirecek?",
+    "Bir yapay zekâya hangi kararları asla bırakmamalıyız?",
+    "Yapay zekâ insanları daha mı akıllı yapıyor, daha mı tembel?"
+  ],
+  "acilis_cumlesi": "Hoş geldiniz efendim. Bugün masada üç yapay zekâ var ve konumuz biraz da kendimiz.",
+  "sure_hedefi_dk": 15
+}

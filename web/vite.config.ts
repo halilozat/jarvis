@@ -28,6 +28,14 @@ function mediapipeWasm(): Plugin {
   }
 }
 
+/** Sunucu portu server/.env'deki PORT'tan (kurulum sihirbazı port doluysa değiştirebilir); yoksa 8787 */
+const sunucuPortu = (() => {
+  try {
+    const m = /^PORT=\s*(\d+)/m.exec(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../server/.env'), 'utf8'))
+    return m ? Number(m[1]) : 8787
+  } catch { return 8787 }
+})()
+
 export default defineConfig({
   // Ultron Paketi tembel yüklenir: bağımlılıklar baştan optimize edilsin (yoksa ilk açılışta Vite sayfayı yeniler)
   optimizeDeps: { include: ['three', 'three/addons/postprocessing/EffectComposer.js', 'three/addons/postprocessing/RenderPass.js', 'three/addons/postprocessing/UnrealBloomPass.js', 'three/addons/postprocessing/OutputPass.js'] },
@@ -60,6 +68,6 @@ export default defineConfig({
   ],
   server: {
     host: true,
-    proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: true } },
+    proxy: { '/api': { target: `http://localhost:${sunucuPortu}`, changeOrigin: true } },
   },
 })

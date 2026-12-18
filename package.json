@@ -1,10 +1,18 @@
 {
   "name": "jarvis",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/halilozat/jarvis"
+  },
   "type": "module",
   "scripts": {
-    "setup": "npm --prefix server install && npm --prefix web install && node -e \"const fs=require('fs');if(!fs.existsSync('server/.env'))fs.copyFileSync('server/.env.example','server/.env')\"",
+    "guncelle": "node scripts/guncelle.mjs",
+    "setup": "node scripts/kurulum.mjs --evet --yalniz-kur",
     "dev": "node scripts/dev.mjs",
+    "kur": "node scripts/kurulum.mjs",
+    "baslat": "node scripts/kurulum.mjs --baslat",
+    "test:kurulum": "node scripts/kurulum/teshis.test.mjs",
     "build": "npm --prefix web run build",
     "start": "npm run build && npm --prefix server start",
     "test": "npm --prefix server run test",
@@ -21,6 +29,7 @@
     "ultron:kayit": "npm --prefix server run -s ultron:kayit --",
     "ultron:sinirlar": "node scripts/ultron-sinirlar.mjs",
     "ultron:detay": "node scripts/ultron-detay.mjs",
+    "test:sahne": "npm --prefix server run -s test:sahne && server/node_modules/.bin/tsx web/src/sahne/sahne.test.ts",
     "test:toplanti": "npm --prefix server run -s test:toplanti && server/node_modules/.bin/tsx web/src/toplanti/komutlar.test.ts && server/node_modules/.bin/tsx web/src/toplanti/canli.test.ts",
     "test:guc": "npm --prefix server run -s test:guc",
     "test:guc:birim": "npm --prefix server run -s test:guc:birim && server/node_modules/.bin/tsx web/src/lib/guc.test.ts",

@@ -16,3 +16,12 @@ web/public/models/
 
 # Ultron Paketi: üretilen replik sesleri (kişisel ad içerebilir) ve kayıtlar
 scenes/ultron/audio/
+
+# Kolay kurulum: Jarvis klasörüne özel Node.js, npm önbelleği ve kurulum günlüğü
+.node/
+.npm-cache/
+kurulum-gunlugu.txt
+
+# Güncelleme sihirbazı: sürüm bilgisi, yedek ve günlük
+.guncelleme/
+guncelleme-gunlugu.txt
