@@ -50,6 +50,9 @@ export interface SrSonuc { readonly isFinal: boolean; readonly [i: number]: { tr
  * Kullanıcının sözünü ses tanıma sonuçlarından toplar.
  * - Söz, tanıma listesinin bir başlangıç indeksinden itibaren kurulur; gönderilen ya da yok sayılan sonuçlar bir
  *   daha sonraki söze karışmaz (tanımanın geç gelen sonuçları da).
+ * - Chrome ara sonuçları kesinleştirirken listeyi yeniden kurar (iki üç ara sonuç tek kesin sonuca iner, liste
+ *   kısalır). Bu yüzden yok sayma yalnızca kesin sonuçları indeksle atlar; o an yarım olan ara sonuçların metni
+ *   saklanır ve aynı yerde kesinleşen sonuç ona benziyorsa atılır. Benzemiyorsa (kullanıcının sözü) olduğu gibi kalır.
  * - VAD "sustu" dediğinde metin varsa hemen gönderilir. Henüz metin yoksa (Chrome ilk cümlede 1-2 sn geç döner)
  *   söz atılmaz: ilk sonuç gelene kadar beklenir (en fazla beklemeMs).
  * - VAD konuşmayı hiç yakalamasa ya da gürültüde "konuşuyor" durumunda takılı kalsa bile söz kaybolmaz: tanıma
@@ -59,6 +62,8 @@ export class SozToplayici {
   private liste: ArrayLike<SrSonuc> | null = null;
   private bas = 0;
   private birikmis = '';
+  /** Yok sayılan ama henüz kesinleşmemiş (ara) sonuçların metni: aynı yerde kesinleşince de atılır */
+  private atlanan = '';
   private bekleyen: { sustu: number; zaman: ReturnType<typeof setTimeout> | null; vadsiz: boolean } | null = null;
   private gonder: (metin: string, sustu: number, neden: string) => void;
   private beklemeMs: number;
@@ -72,8 +77,22 @@ export class SozToplayici {
   metin(): string {
     let s = this.birikmis;
     const l = this.liste;
-    if (l) for (let i = this.bas; i < l.length; i++) s += ` ${l[i][0].transcript}`;
+    if (l) for (let i = this.bas; i < l.length; i++) if (!(i === this.bas && this.atlanacak(l[i]))) s += ` ${l[i][0].transcript}`;
     return s.replace(/\s+/g, ' ').trim();
+  }
+  /** Bu sonuç, yok sayılmış ara sonuçların devamı mı (yankı/gönderilmiş söz) */
+  private atlanacak(r: SrSonuc | undefined) {
+    if (!this.atlanan || !r) return false;
+    const t = kat(r[0]?.transcript ?? '');
+    return !!t && (benzerlik(t, this.atlanan) >= 0.6 || this.atlanan.includes(t) || t.includes(this.atlanan));
+  }
+  /** Yok sayılmış ara sonuçlar kesinleştiyse onları geç; benzemeyen bir kesin sonuç gelirse artık atlama */
+  private kesinleri() {
+    const l = this.liste;
+    if (!l || !this.atlanan) return;
+    // Yok sayılan ara sonuçlar tek bir kesin sonuca iner: o geçilir ve atlama biter (sonraki söz aynı kelimeleri
+    // içerse de korunur). Benzemeyen bir kesin sonuç gelirse ara sonuçlar hiç kesinleşmeden atılmıştır: atlama biter.
+    if (this.bas < l.length && l[this.bas].isFinal) { if (this.atlanacak(l[this.bas])) this.bas++; this.atlanan = ''; }
   }
   /** VAD susmuş ama metni gelmemiş bir söz var mı */
   get bekliyor() { return !!this.bekleyen && !this.bekleyen.vadsiz; }
@@ -82,6 +101,7 @@ export class SozToplayici {
   sonuc(liste: ArrayLike<SrSonuc>, yoksay = false, simdi = performance.now()) {
     this.liste = liste;
     if (yoksay && !this.bekleyen) { this.tuket(); return; }
+    this.kesinleri();
     if (!this.metin()) return;
     const kesin = !!liste[liste.length - 1]?.isFinal;
     if (this.bekleyen && !this.bekleyen.vadsiz) {
@@ -95,9 +115,23 @@ export class SozToplayici {
     this.zamanla(kesin ? this.finalMs : this.bayatMs, kesin ? 'tanıma kesinleştirdi' : 'ara sonuç bayatladı');
   }
   /** Tanıma oturumu yeniden başladı (liste sıfırlanır; toplanmış metin korunur) */
-  yenidenBasladi() { this.birikmis = this.metin(); this.liste = null; this.bas = 0; }
-  /** Şimdiye kadarki sonuçları yok say (araya girme anında hoparlör yankısı) */
-  tuket() { this.bas = this.liste?.length ?? 0; this.birikmis = ''; }
+  yenidenBasladi() { this.birikmis = this.metin(); this.liste = null; this.bas = 0; this.atlanan = ''; }
+  /**
+   * Şimdiye kadarki sonuçları yok say (karakterin hoparlör sesi, araya girme anı ya da gönderilmiş söz).
+   * Kesin sonuçlar indeksle geçilir; sondaki ara sonuçlar Chrome'da yeniden kurulacağı için indeksle değil metinle atlanır.
+   */
+  tuket() {
+    const l = this.liste;
+    let f = this.bas;
+    const ara: string[] = [];
+    if (l) {
+      while (f < l.length && l[f].isFinal) f++;
+      for (let i = f; i < l.length; i++) ara.push(l[i][0]?.transcript ?? '');
+    }
+    this.bas = f;
+    this.atlanan = kat(ara.join(' '));
+    this.birikmis = '';
+  }
   /** Kullanıcı (yeniden) konuşmaya başladı: bekleyen gönderim iptal, metin toplanmaya devam eder */
   konusmaBasladi() { if (this.bekleyen?.zaman) clearTimeout(this.bekleyen.zaman); this.bekleyen = null; }
   /** Kullanıcı sustu (VAD) */

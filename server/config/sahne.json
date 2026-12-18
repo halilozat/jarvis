@@ -63,7 +63,7 @@
       "girisler": [
         { "metin": "Tamam, bak…", "tur": "notr" },
         { "metin": "Hmm, şöyle…", "tur": "dusunme" },
-        { "metin": "Bak {{kullanici}}…", "tur": "notr" },
+        { "metin": "Bak patron…", "tur": "notr" },
         { "metin": "Valla…", "tur": "notr" },
         { "metin": "Bir dakika…", "tur": "itiraz" },
         { "metin": "Tamam, şuna bak…", "tur": "notr" },

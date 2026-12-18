@@ -8,7 +8,7 @@ import {
   basitBolumOzeti, basitOzet, bolumOzetiJson, KaliciHafiza, ozetJson, SahneHafizasi,
   type BolumOzeti, type HafizaBaglami, type KarakterAlani, type Oge, type Tur,
 } from './hafiza.js';
-import { alintiYumusat, atifSoy, benzerlik, bolumEtiketi, cumleler, gecmisDogrula, girisUyumla, hamTemizle, type Alinti } from './metin.js';
+import { alintiYumusat, atifSoy, benzerlik, bolumEtiketi, cumleler, gecmisDogrula, girisUyumla, hamTemizle, hitapDuzelt, type Alinti } from './metin.js';
 import {
   EspriSayaci, girisSec, ilkKonusan, kesmeKarari, komutBul, Pencere, rakipMi, takipci, tepkiKarari,
   ek, type Giris, type Kim, type Komut, type Konusan, type Mod,
@@ -160,6 +160,11 @@ export class Sahne {
     if (this.bolum.acilis_cumlesi) {
       const n = this.nesil;
       this.isEkle(async () => { await this.konus(this.katilimcilar[0], { hazir: this.bolum.acilis_cumlesi }); if (n === this.nesil) this.durum('dinliyor'); });
+    }
+    // Kullanıcının yazdığı konu: açılıştan sonra ilk soru kendiliğinden masaya gelir (tartışma onun sorusuyla başlar)
+    if (this.bolum.otomatik_basla && this.bolum.sorular.length) {
+      const n = this.nesil;
+      this.isEkle(async () => { if (n === this.nesil && this.soruNo < 0) this.siradakiSoru(); });
     }
   }
 
@@ -367,6 +372,8 @@ export class Sahne {
     const e = bolumEtiketi(s);
     s = alintiYumusat(e.metin, this.bag.alintilar());
     if (!s) return null;
+    s = hitapDuzelt(kim, s, this.ad('kullanici'), this.a.karakterler[kim].hitap);
+    if (!s.trim()) return null;
     const g = gecmisDogrula(s, e.bolum, { bolumler: this.hb.bolumler, sahne: this.m.canli.map(t => t.metin) });
     if (g.durum === 'uydurma') {
       this.log(`${kim}: hafızada olmayan geçmişe atıf (${g.neden}) → yeniden üretiliyor: "${s.slice(0, 80)}"`);

@@ -84,6 +84,25 @@ ok('yankı süzgeci', yankiMi('maaşı brüt konuşuyorsun ama yol öğle yemeğ
   tp3.sonuc(sr(['ışığı kapat', true], ['ve perdeyi çek', true], ['teşekkürler', false]), false, 500);
   await bekle(130);
   ok('VAD olmadan: ara sonuç bayatlayınca gönderilir', giden.length === 6 && giden[5][0] === 'teşekkürler', JSON.stringify(giden[5]));
+  // Chrome ara sonuçları kesinleştirirken listeyi yeniden kurar: karakter konuşurken yok sayılan iki ara sonuç tek
+  // kesin sonuca iner. Kullanıcının sonraki sorusu baştan sona gitmeli (eskiden yalnızca son kelimeler gidiyordu).
+  const tp4 = new SozToplayici((m, s) => giden.push([m, s]), 120, 20);
+  tp4.sonuc(sr(['önceki cümle', true], ['Deniz Efendi diye hitap', false], ['etmemi mi', false]), true);
+  tp4.sonuc(sr(['önceki cümle', true], ['Deniz Efendi diye hitap etmemi mi istiyorsunuz efendim nasıl uygun görürseniz', true]));
+  tp4.sonuc(sr(['önceki cümle', true], ['Deniz Efendi diye hitap etmemi mi istiyorsunuz efendim nasıl uygun görürseniz', true], ['Peki sistemi bozan yapay', false], ['zeka ise tekrar', false]));
+  tp4.sustu(11000);
+  ok('yeniden kurulan listede soru baştan sona gider', giden.length === 7 && giden[6][0] === 'Peki sistemi bozan yapay zeka ise tekrar', JSON.stringify(giden[6]));
+  // Gönderilmiş sözün geç gelen kesin hali yeniden gönderilmez; sonraki soru tam gider
+  tp4.sonuc(sr(['önceki cümle', true], ['Deniz Efendi diye hitap etmemi mi istiyorsunuz efendim nasıl uygun görürseniz', true], ['Peki sistemi bozan yapay zeka ise tekrar', true]));
+  tp4.sonuc(sr(['önceki cümle', true], ['Deniz Efendi diye hitap etmemi mi istiyorsunuz efendim nasıl uygun görürseniz', true], ['Peki sistemi bozan yapay zeka ise tekrar', true], ['peki sistemi o zaman', false], ['yapay zeka tekrar toparlayabilir mi', false]));
+  tp4.sustu(13000);
+  ok('geç kesinleşen söz tekrar gitmez, sonraki soru tam gider', giden.length === 8 && giden[7][0] === 'peki sistemi o zaman yapay zeka tekrar toparlayabilir mi', JSON.stringify(giden.slice(7)));
+  // Chrome yok sayılan ara sonucu hiç kesinleştirmeden atarsa kullanıcının sözü aynı yere gelir: atılmamalı
+  const tp5 = new SozToplayici((m, s) => giden.push([m, s]), 120, 20);
+  tp5.sonuc(sr(['yapay zekâ hiçbir zaman', false]), true);
+  tp5.sonuc(sr(['Ultron sen ne dersin', true]));
+  tp5.sustu(15000);
+  ok('kesinleşmeyen yankının yerine gelen söz korunur', giden.length === 9 && giden[8][0] === 'Ultron sen ne dersin', JSON.stringify(giden.slice(8)));
 }
 console.log(`${n - fail}/${n} canlı dinleme testi geçti`);
 if (fail) process.exit(1);

@@ -8,9 +8,9 @@ process.env.SAHNE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sahne-'));
 process.env.USER_NAME = 'Deneme';
 
 const { komutBul, hitapEdilen, ilkKonusan, takipci, kesmeKarari, tepkiKarari, Pencere, EspriSayaci, girisSec, KIMLER, ek } = await import('./sahne/yonetmen.js');
-const { alintiYumusat, girisUyumla, gecmisDogrula, hamTemizle, bolumEtiketi } = await import('./sahne/metin.js');
+const { alintiYumusat, girisUyumla, gecmisDogrula, hamTemizle, bolumEtiketi, hitapDuzelt } = await import('./sahne/metin.js');
 const { SahneHafizasi, KaliciHafiza, basitOzet } = await import('./sahne/hafiza.js');
-const { bolumDogrula, bolumListesi, ilkKurulum, ayarOku, dizinler, alintilar } = await import('./sahne/bolum.js');
+const { bolumDogrula, bolumListesi, ilkKurulum, ayarOku, dizinler, alintilar, ozelBolumYaz, slugYap } = await import('./sahne/bolum.js');
 const { chapters, srt, txt, kayitBaslat, parcaEkle, kayitBitir, ytZaman, ozetMd } = await import('./sahne/kayit.js');
 const { Sahne } = await import('./sahne/motor.js');
 type ModelCagri = import('./sahne/motor.js').ModelCagri;
@@ -73,6 +73,13 @@ const rek = ayarOku().rekabet;
   let hata = '';
   try { bolumDogrula({ baslik: 'x', katilimcilar: ['mars'] }); } catch (e) { hata = (e as Error).message; }
   ok('katılımcısız bölüm reddedilir', /katilimcilar/.test(hata));
+  {
+    const slug = ozelBolumYaz({ baslik: 'Yapay zekâ bir gün dünyayı ele geçirebilir mi?', sorular: ['Kim durdurur?', ''] });
+    const b = bolumListesi().find(x => x.slug === slug)?.bolum;
+    const slug2 = ozelBolumYaz({ baslik: 'Yapay zekâ bir gün dünyayı ele geçirebilir mi?' });
+    ok('kendi konu: bölüm yazılır, ilk soru konunun kendisi, açılıştan sonra kendiliğinden başlar', slug === 'yapay-zeka-bir-gun-dunyayi-ele-gecirebilir-mi' && !!b && b.sorular[0] === 'Yapay zekâ bir gün dünyayı ele geçirebilir mi?' && b.sorular.length === 2 && b.otomatik_basla === true && slug2 === `${slug.slice(0, 46)}-2`, `${slug} · ${slug2}`);
+    ok('slug: Türkçe harfler sadeleşir', slugYap('İşçi Çağı: ÖĞRENME') === 'isci-cagi-ogrenme');
+  }
   fs.rmSync(path.join(dizinler().bolumler, 'bozuk.json'));
 }
 
@@ -121,6 +128,10 @@ const rek = ayarOku().rekabet;
   ok('giriş tekrarı atılır', girisUyumla({ metin: 'Efendim, aslında…', tur: 'itiraz' }, 'Efendim, aslında bu iş öyle yürümez.') === 'Bu iş öyle yürümez.');
   ok('itiraz girişinden sonra katılma açılışı atılır (çelişmez)', girisUyumla({ metin: 'Dur bir saniye.', tur: 'itiraz' }, 'Haklısın, ama bu sefer yanılıyorsun.') === 'Ama bu sefer yanılıyorsun.');
   ok('nötr girişten sonra cevap korunur', girisUyumla({ metin: 'Tamam, bak…', tur: 'notr' }, 'Veri başka bir şey söylüyor.') === 'Veri başka bir şey söylüyor.');
+  ok('Ultron "efendim" demez: ad efendim → ad', hitapDuzelt('ultron', 'Asıl soru, verimliliği kimin alacağı, Deniz efendim.', 'Deniz', 'Deniz') === 'Asıl soru, verimliliği kimin alacağı, Deniz.');
+  ok('Ultron sondaki seslenme efendim → adı', hitapDuzelt('ultron', 'Kötü tasarım riski büyütür, efendim.', 'Deniz', 'Deniz') === 'Kötü tasarım riski büyütür, Deniz.' && hitapDuzelt('ultron', 'Efendim, bu çok insanca.', 'Deniz', 'Deniz') === 'Bu çok insanca.');
+  ok('Friday efendim → patron; cümle içindeki efendim kalır', hitapDuzelt('friday', 'Bak, veri yok efendim.', 'Deniz', 'patron') === 'Bak, veri yok, patron.' && hitapDuzelt('friday', 'Jarvis, yine efendim modundasın.', 'Deniz', 'patron') === 'Jarvis, yine efendim modundasın.');
+  ok('Jarvis adıyla seslenmez → efendim', hitapDuzelt('jarvis', 'Deniz, bu konuda haklısınız.', 'Deniz', 'efendim') === 'Efendim, bu konuda haklısınız.' && hitapDuzelt('jarvis', 'Haklısınız, Deniz Bey.', 'Deniz', 'efendim') === 'Haklısınız, efendim.' && hitapDuzelt('jarvis', "Deniz'in dediği gibi veri önemli.", 'Deniz', 'efendim') === "Deniz'in dediği gibi veri önemli.");
   ok('etiketler seslendirilmez', hamTemizle('Hah, yine mi? [espri]').metin === 'Hah, yine mi?' && hamTemizle('x [espri]').espri && bolumEtiketi('Geçen bölümde dedin [bölüm: 2].').bolum === 2);
   const b = { bolumler: [{ no: 1, metin: 'Ultron ile Friday işsizlik konusunda uzlaşamadı. Jarvis eğitimi önerdi.' }], sahne: [] };
   ok('hafızadaki bölüme etiketli atıf geçerli', gecmisDogrula('Geçen bölümde işsizlik konusunda uzlaşamamıştık.', 1, b).durum === 'tamam');

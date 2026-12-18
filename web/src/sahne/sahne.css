@@ -66,3 +66,18 @@
 .sahne-dokum .tepki { opacity: 0.55; font-style: italic; }
 .sahne-bilgiler { display: grid; gap: 4px; }
 .sahne-bilgiler div { background: rgba(20, 30, 42, 0.9); border-radius: 8px; padding: 6px 10px; font-size: 13px; width: fit-content; }
+
+/* Kendi konusu: seçim ekranında serbest konu/soru alanı */
+.sahne-konu { display: grid; gap: 6px; padding: 12px 14px; margin: 4px 0 12px; border: 1px solid rgba(120, 180, 230, 0.22); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
+.sahne-konu.secili { border-color: #4de1ff; box-shadow: 0 0 0 1px #4de1ff inset; }
+.sahne-konu textarea { width: 100%; box-sizing: border-box; resize: vertical; background: rgba(0, 0, 0, 0.5); color: #fff; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 15px; }
+.sahne-konu small { color: #9fb2c6; }
+.sahne-bolumler.pasif { opacity: 0.45; }
+
+/* Geniş ekranda geliştirici paneli tuvalin üstünde değil yanında durur: altyazı ve karakterler örtülmez */
+@media (min-width: 900px) {
+  .sahne.yan-panel { padding-left: 340px; box-sizing: border-box; }
+  .sahne.yan-panel .sahne-tuval { width: min(calc(100vw - 340px), calc(100vh * 16 / 9)); }
+  .sahne.yan-panel .sahne-gelistirici { left: 0; top: 0; bottom: 0; width: 340px; padding: 12px; box-sizing: border-box; overflow-y: auto; align-content: end; background: #05080c; border-right: 1px solid rgba(120, 180, 230, 0.12); }
+  .sahne.yan-panel .sahne-dokum { max-height: 45vh; }
+}

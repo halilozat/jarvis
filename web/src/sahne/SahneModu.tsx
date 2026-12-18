@@ -28,6 +28,7 @@ async function havuz(isler: (() => Promise<unknown>)[], n = 2) {
 export default function SahneModu({ onClose }: { onClose(): void }) {
   const [durum, setDurum] = useState<A.Durum | null>(null);
   const [secili, setSecili] = useState<string>('');
+  const [konu, setKonu] = useState('');
   const [secenek, setSecenek] = useState<Secenek>(ilkSecenek);
   const [asama, setAsama] = useState<Asama>('secim');
   const [panel, setPanel] = useState<null | 'ayar' | 'hafiza'>(null);
@@ -218,9 +219,16 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
   }, []);
 
   const baslat = async () => {
-    if (!secili) return;
+    const ozel = konu.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!secili && !ozel.length) return;
     setHata(''); setAsama('hazirlaniyor'); setDokum([]); setGecikmeler([]); setSonuc(null);
     try {
+      // Yazılan konu: önce bölüm dosyası olur (ilk satır konu/soru, diğer satırlar sıradaki sorular)
+      let slug = secili;
+      if (ozel.length) {
+        slug = (await A.ozelBolum(ozel[0], ozel.slice(1))).slug;
+        d.current.baslik = ozel[0]; d.current.katilimcilar = [...A.KIMLER];
+      }
       const ctx = new AudioContext({ latencyHint: 'interactive' });
       await ctx.resume();
       const m = new SesMotoru(ctx, motorOlaylari);
@@ -267,11 +275,11 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
       dinleyici.current = din;
       if (secenek.kayit) {
         const k = new Kaydedici(ctx, m, tuval.current!, mik);
-        await k.baslat(secili);
+        await k.baslat(slug);
         kaydedici.current = k;
         setKayitVar(true);
       } else { kaydedici.current = null; setKayitVar(false); }
-      await A.sahneBaslat(secili);
+      await A.sahneBaslat(slug);
       setAsama('sahne');
     } catch (e) {
       setHata((e as Error).message);
@@ -350,7 +358,7 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
   const bolumler = durum?.bolumler ?? [];
   const k = durum?.ayar.karakterler;
   return (
-    <div className="sahne">
+    <div className={`sahne${asama === 'sahne' && gelistirici ? ' yan-panel' : ''}`}>
       <canvas ref={tuval} width={G} height={Y} className="sahne-tuval" />
       <video ref={kameraVideo} className="sahne-kamera-kaynak" muted playsInline />
 
@@ -359,9 +367,14 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
           <div className="sahne-kart-ust"><h2>Sahne Modu</h2><button className="sahne-x" onClick={onClose} aria-label="Kapat">✕</button></div>
           {durum?.demo && <p className="sahne-uyari">Beyin bağlı değil (demo): karakterler sabit kısa repliklerle konuşur.</p>}
           {durum && A.KIMLER.filter(x => !durum.sesler[x]).length > 0 && <p className="sahne-uyari">Sesi olmayan: {A.KIMLER.filter(x => !durum.sesler[x]).map(x => k?.[x].ad).join(', ')} (altyazı sessiz geçer).</p>}
-          <div className="sahne-bolumler">
+          <label className={`sahne-konu${konu.trim() ? ' secili' : ''}`}>
+            <strong>Kendi konunu yaz</strong>
+            <textarea rows={2} value={konu} onChange={e => setKonu(e.target.value)} placeholder="Örn: Yapay zekâ bir gün dünyayı ele geçirebilir mi?  (Her satır bir soru; ilk satır konu olur.)" />
+            <small>{konu.trim() ? 'Sahne bu konuyla açılır; ilk soru kendiliğinden masaya gelir. Bölüm listeye de kaydedilir.' : 'Boş bırakırsan aşağıdan seçtiğin bölüm açılır.'}</small>
+          </label>
+          <div className={`sahne-bolumler${konu.trim() ? ' pasif' : ''}`}>
             {bolumler.map(b => (
-              <button key={b.slug} className={`sahne-bolum${secili === b.slug ? ' secili' : ''}`} disabled={!b.bolum} onClick={() => setSecili(b.slug)}>
+              <button key={b.slug} className={`sahne-bolum${secili === b.slug && !konu.trim() ? ' secili' : ''}`} disabled={!b.bolum} onClick={() => { setSecili(b.slug); setKonu(''); }}>
                 {b.bolum ? <>
                   <strong>{b.bolum.baslik}</strong>
                   <span>{b.bolum.konu}</span>
@@ -380,7 +393,7 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
           </div>
           {hata && <p className="sahne-hata">{hata}</p>}
           <div className="sahne-dugmeler">
-            <button className="sahne-ana" disabled={!secili} onClick={() => void baslat()}>Sahneyi başlat</button>
+            <button className="sahne-ana" disabled={!secili && !konu.trim()} onClick={() => void baslat()}>{konu.trim() ? 'Bu konuyla başlat' : 'Sahneyi başlat'}</button>
             <button onClick={() => setPanel('ayar')}>Doğallık ve hız</button>
             <button onClick={() => setPanel('hafiza')}>Hafıza</button>
           </div>

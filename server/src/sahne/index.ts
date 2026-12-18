@@ -11,7 +11,7 @@ import { fridaySes } from '../toplanti/index.js';
 import { modeller } from '../toplanti/modeller.js';
 import { BROWSER, synthesize, ttsEnabled, type VoiceSel } from '../tts.js';
 import { ultronSesi } from '../ultron/index.js';
-import { alintilar, ayarKaydet, ayarOku, bolumListesi, bolumOku, dizinler, ilkKurulum, kullaniciAdi } from './bolum.js';
+import { alintilar, ayarKaydet, ayarOku, bolumListesi, bolumOku, dizinler, ilkKurulum, kullaniciAdi, ozelBolumYaz } from './bolum.js';
 import { KaliciHafiza, KARAKTER_ALANLARI, OZET_ALANLARI, type BolumOzeti, type KarakterAlani, type OzetAlani } from './hafiza.js';
 import { kayitBaslat, kayitBitir, klasorYolu, ozetMd, PARCALAR, parcaEkle, type ParcaAdi } from './kayit.js';
 import { Sahne, type ModelCagri, type Olay } from './motor.js';
@@ -109,6 +109,14 @@ export function sahneRouter() {
     });
   });
   r.get('/api/sahne/bolumler', (_req, res) => res.json(bolumListesi()));
+  /** Seçim ekranında yazılan konu: yeni bölüm (ilk soru = yazılan konu, açılıştan sonra kendiliğinden sorulur) */
+  r.post('/api/sahne/bolum', (req, res) => {
+    try {
+      const sorular = Array.isArray(req.body?.sorular) ? req.body.sorular.slice(0, 12).map(String) : [];
+      const katilimcilar = Array.isArray(req.body?.katilimcilar) ? req.body.katilimcilar.map(String) : undefined;
+      res.json({ slug: ozelBolumYaz({ baslik: String(req.body?.baslik ?? ''), sorular, katilimcilar }) });
+    } catch (e) { res.status(400).json({ hata: (e as Error).message }); }
+  });
   r.post('/api/sahne/baslat', async (req, res) => {
     try {
       const s = await baslat(String(req.body?.slug ?? ''), typeof req.body?.origin === 'string' ? req.body.origin : undefined);

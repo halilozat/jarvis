@@ -28,6 +28,7 @@ const istek = async <T,>(yol: string, yontem: string, govde?: object): Promise<T
 const post = <T,>(yol: string, govde: object = {}) => istek<T>(yol, 'POST', govde);
 
 export const sahneDurum = () => istek<Durum>('/api/sahne/durum', 'GET');
+export const ozelBolum = (baslik: string, sorular: string[] = []) => post<{ slug: string }>('/api/sahne/bolum', { baslik, sorular });
 export const sahneBaslat = (slug: string) => post<{ id: string; bolumNo: number }>('/api/sahne/baslat', { slug, origin: clientId });
 export const sahneAra = (metin: string) => post('/api/sahne/ara', { metin }).catch(() => {});
 export const sahneSoz = (metin: string) => post('/api/sahne/soz', { metin });

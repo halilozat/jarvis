@@ -73,7 +73,8 @@ function ust(g: CanvasRenderingContext2D, d: CizimDurumu) {
   g.fillStyle = '#eef4fb';
   g.font = '700 40px "Inter", system-ui, sans-serif';
   g.fillText(d.baslik, 80, 126, genislik);
-  const soru = d.sonSozler ? 'Son sözler' : d.soru?.metin;
+  // Yazılan konuda ilk soru başlığın kendisi: aynı cümle iki kez yazılmaz
+  const soru = d.sonSozler ? 'Son sözler' : d.soru?.metin !== d.baslik ? d.soru?.metin : undefined;
   if (soru) {
     const etiket = d.sonSozler ? '' : `SORU ${d.soru!.no + 1}/${d.soru!.toplam}`;
     g.font = '700 20px "Inter", system-ui, sans-serif';

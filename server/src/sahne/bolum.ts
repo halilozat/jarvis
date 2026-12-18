@@ -24,6 +24,8 @@ export interface Bolum {
   sorular: string[];
   acilis_cumlesi?: string;
   sure_hedefi_dk: number;
+  /** Açılıştan sonra ilk soru kendiliğinden sorulur (kullanıcının yazdığı konu) */
+  otomatik_basla?: boolean;
 }
 
 /** Bölüm JSON'unu doğrula (eksik alanlar varsayılanla dolar; hatalıysa açıklamalı hata) */
@@ -42,7 +44,35 @@ export function bolumDogrula(j: any): Bolum {
     sorular,
     ...(typeof j.acilis_cumlesi === 'string' && j.acilis_cumlesi.trim() ? { acilis_cumlesi: j.acilis_cumlesi.trim() } : {}),
     sure_hedefi_dk: Number.isFinite(sure) && sure > 0 ? sure : 15,
+    ...(j.otomatik_basla === true ? { otomatik_basla: true } : {}),
   };
+}
+
+const TR: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', i̇: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
+/** Başlıktan dosya adı: küçük harf, Türkçe harfler sadeleşir, boşluk ve işaretler tire olur */
+export function slugYap(s: string): string {
+  const t = s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]|i̇/g, c => TR[c] ?? c).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+  return t || 'konu';
+}
+
+/** Kullanıcının seçim ekranında yazdığı konu: yeni bölüm dosyası (aynı ad varsa -2, -3…); slug döner */
+export function ozelBolumYaz(o: { baslik: string; sorular?: string[]; katilimcilar?: string[] }): string {
+  const baslik = String(o.baslik ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!baslik) throw new Error('konu boş');
+  const sorular = [baslik, ...(o.sorular ?? []).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 300))].filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 12);
+  const bolum = bolumDogrula({
+    baslik, konu: baslik, sorular,
+    katilimcilar: o.katilimcilar?.length ? o.katilimcilar : KIMLER,
+    acilis_cumlesi: 'Hoş geldiniz efendim. Bugün masadaki konu sizin sorunuz.',
+    sure_hedefi_dk: 15, otomatik_basla: true,
+  });
+  const d = dizinler().bolumler;
+  fs.mkdirSync(d, { recursive: true });
+  const kok = slugYap(baslik);
+  let slug = kok;
+  for (let i = 2; fs.existsSync(path.join(d, `${slug}.json`)); i++) slug = `${kok.slice(0, 46)}-${i}`;
+  fs.writeFileSync(path.join(d, `${slug}.json`), JSON.stringify(bolum, null, 2));
+  return slug;
 }
 
 const slugGecerli = (s: string) => /^[a-z0-9][a-z0-9-]{0,80}$/.test(s);

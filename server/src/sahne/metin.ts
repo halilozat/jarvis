@@ -144,3 +144,35 @@ export function girisUyumla(giris: Giris | null, ilk: string): string {
   s = s.trim();
   return s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : '';
 }
+
+// ---------------------------------------------------------------- Hitap
+
+const kacir = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const buyukBas = (s: string) => s.replace(/^(\s*["“«]?)(\p{Ll})/u, (_m, a: string, b: string) => a + b.toLocaleUpperCase('tr'));
+
+/**
+ * Sunucuya hitap, karakterin kuralına göre düzeltilir (model sohbet geçmişindeki başka karakterin hitabını taklit edebiliyor):
+ * - Jarvis "efendim" der, adıyla seslenmez: "Deniz Bey/Efendi" ve seslenme olarak "Deniz," / ", Deniz." → efendim.
+ * - Ultron ve Friday "efendim" demez (o Jarvis'in uşaklığı): "Deniz efendim" → "Deniz"; seslenme "efendim" → kendi hitabı.
+ *   Tırnak içindeki ya da cümle içindeki "efendim" (ör. "yine efendim modundasın") seslenme değildir, kalır.
+ */
+export function hitapDuzelt(kim: 'jarvis' | 'ultron' | 'friday', cumle: string, kullanici: string, hitap: string): string {
+  let t = cumle;
+  const adlar = [...new Set([kullanici.trim(), kullanici.trim().split(/\s+/)[0]].filter(x => x && x !== 'Sunucu'))].map(kacir);
+  const ad = adlar.length ? `(?:${adlar.join('|')})` : null;
+  const sol = '(?<![\\p{L}\\p{N}])';
+  const sag = '(?![\\p{L}\\p{N}])';
+  if (kim === 'jarvis') {
+    if (!ad) return t;
+    t = t.replace(new RegExp(`${sol}${ad}\\s+(?:bey|efendi|efendim|hanım)${sag}`, 'giu'), 'efendim');
+    t = t.replace(new RegExp(`^(\\s*)${ad}(?=\\s*[,!—–])`, 'u'), '$1Efendim');
+    t = t.replace(new RegExp(`,\\s*${ad}(?=\\s*(?:[.!?…;:,]|$))`, 'gu'), ', efendim');
+    return buyukBas(t);
+  }
+  const yeni = (hitap || '').trim();
+  if (ad) t = t.replace(new RegExp(`${sol}(${ad})\\s+efendim${sag}`, 'giu'), '$1');
+  t = t.replace(/^(\s*)efendim\s*[,!]\s*/iu, '$1');
+  t = t.replace(/,\s*efendim(?=\s*(?:[.!?…;:,]|$))/giu, yeni ? `, ${yeni}` : '');
+  t = t.replace(/(?<=\p{L})\s+efendim(?=\s*(?:[.!?…]|$))/giu, yeni ? `, ${yeni}` : '');
+  return buyukBas(t.replace(/\s{2,}/g, ' '));
+}
