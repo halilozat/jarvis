@@ -35,6 +35,8 @@ import { sahneAcKomutu } from './sahne/yardim';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
+import { MikrofonAyari } from './components/MikrofonAyari';
+import { SorunGider } from './components/SorunGider';
 import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
@@ -50,6 +52,7 @@ import { GundemPanel, type GundemDurum } from './components/GundemPanel';
 import './atolye/atolye.css';
 import { shrinkImage } from './lib/image';
 import { recorderSupported, startRecording } from './lib/recorder';
+import { mikrofonKisiti, SESSIZ } from './lib/mikrofon';
 import { Markdown } from './lib/markdown';
 import { createRecognizer, speechRecognitionSupported, voice } from './lib/speech';
 import { DEVICE_LABEL, type CoreState, type CurrencyCode, type Dashboard, type Device, type GreetingPeriod, type Health, type JarvisReply, type Sahne, type ServerEvent, type StoredMessage, type UiMode, type VoiceOption, type VoiceSel, type WakeConfig } from './lib/types';
@@ -171,6 +174,7 @@ export default function App() {
   // Beyin (yapay zekâ sağlayıcısı): ilk açılışta ayar yoksa kurulum ekranı; Ayarlar → Beyin'den de açılır
   const [beyin, setBeyin] = useState<AppState['beyin']>();
   const [kurulum, setKurulum] = useState<null | 'ilk' | 'ayar'>(null);
+  const [sorunGider, setSorunGider] = useState(false);
   const [photoMode, setMode] = useState<'haber' | 'video'>('haber');
   const [core, setCore] = useState<CoreState>('idle');
   const [telemetry, setTelemetry] = useState<string[]>([]);
@@ -1395,7 +1399,7 @@ export default function App() {
           if (!blob) {
             setCore(c => (c === 'listening' ? 'idle' : c));
             // Önceden sessizce boşa dönüyordu ("mikrofon açık ama dinlemiyor"): kayıt kendiliğinden bittiyse nedenini söyle
-            if (bilgi?.kendiliginden) flash(bilgi.tepe < 0.002
+            if (bilgi?.kendiliginden) flash(bilgi.tepe < SESSIZ
               ? 'Sizi duyamadım efendim: mikrofondan hiç ses gelmiyor. Bilgisayarın ses ayarlarında doğru mikrofonun seçili ve açık olduğunu kontrol edin.'
               : 'Sizi duyamadım efendim: mikrofon sesi çok düşük geliyor. Mikrofona yakın konuşun ya da bilgisayarın ses ayarlarından giriş seviyesini artırın.', 7000);
             return;
@@ -1758,7 +1762,7 @@ export default function App() {
     let stream: MediaStream | null = null;
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: mikrofonKisiti({ echoCancellation: true, noiseSuppression: true }) });
       } catch {
         setMicError('Mikrofon açılamadı.');
         return;
@@ -1793,7 +1797,7 @@ export default function App() {
     let stream: MediaStream | null = null;
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: mikrofonKisiti({ echoCancellation: true, noiseSuppression: true }) });
       } catch {
         flash('Uzaktan güç: mikrofon açılamadı (izin verin).');
         return;
@@ -2004,8 +2008,10 @@ export default function App() {
           <button className="icon-btn cam" onClick={() => setBekci(true)} aria-label="Bekçi" title="Bekçi (B)">
             <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
           </button>
-          <button className="icon-btn cam" onClick={() => { voice.unlock(); setUltronSecici(true); }} aria-label="Ultron" title="Ultron: Savaş Modu ve Ultron'un Gözü">
+          {/* Yazılı: yalnızca simgeyken bulunamıyordu ("Ultron nerede?" yorumları) */}
+          <button className="icon-btn cam ultron-btn" onClick={() => { voice.unlock(); setUltronSecici(true); }} aria-label="Ultron" title="Ultron: Savaş Modu ve Ultron'un Gözü">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.9 2.9M15.8 15.8l2.9 2.9M5.3 18.7l2.9-2.9M15.8 8.2l2.9-2.9" /></svg>
+            <span>Ultron</span>
           </button>
           <button className="icon-btn cam" onClick={() => setGok(true)} aria-label="Gece gökyüzü" title="Gece gökyüzü">
             <svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" /><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 15.5l.6 1.4 1.4.6-1.4.6L5 19.5l-.6-1.4-1.4-.6 1.4-.6z" /></svg>
@@ -2061,6 +2067,11 @@ export default function App() {
                     <button className="lib-btn" onClick={() => { setDrawer(null); setKurulum('ayar'); }}>{mock ? 'Beyin ekle' : 'Değiştir'}</button>
                   </div>
                   <p className="muted small">Google Gemini ve Groq ücretsiz; OpenAI, Claude, OpenRouter ve Abacus kendi hesabınızla. {serverStt ? '' : 'Bu beyinde ses tanıma yok: mikrofon tarayıcının ses tanımasını kullanır.'}</p>
+                  <label>Sorun gider</label>
+                  <button className="lib-btn" onClick={() => { setDrawer(null); setSorunGider(true); }}>🩺 Sorun gider</button>
+                  <p className="muted small">Jarvis cevap vermiyor, sizi duymuyor ya da konuşmuyorsa: beyin, mikrofon, ses tanıma ve hoparlörü sırayla dener, hatayı söyler ve yorumlara yapıştırabileceğiniz bir rapor verir.</p>
+                  <label>Mikrofon</label>
+                  <MikrofonAyari flash={flash} />
                   <label>Ekran (tüm cihazlarda)</label>
                   <div className="seg">
                     <button className={ui === 'mark1' ? 'on' : ''} onClick={() => saveSettings({ ui: 'mark1' }).catch(e => flash(e.message))}>Mark 1 · sade</button>
@@ -2174,6 +2185,7 @@ export default function App() {
       <AnimatePresence>{homeOpen && home && <HomePanel home={home} onClose={() => setHomeOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{homeToast && !homeOpen && <HomeToast key={homeToast} text={homeToast} />}</AnimatePresence>
       {kurulum && <BeyinKurulum ilk={kurulum === 'ilk'} flash={flash} onClose={() => setKurulum(null)} />}
+      {sorunGider && <SorunGider flash={flash} tarayiciSesi={voiceSel?.model === 'browser'} onClose={() => setSorunGider(false)} />}
 
       {hands && (
         <Suspense fallback={null}>

@@ -145,6 +145,31 @@ t('bulunma eki: ses uyumu', M.bulunma('İstanbul') === "İstanbul'da" && M.bulun
 const bilinmeyen = await M.mockReply('bana bir şiir yaz', 'masaustu', () => {});
 t('demo: anlaşılmayan soruda anahtarın yeri söylenir', /Beyin/.test(bilinmeyen.sahneler[0].ses) && /Gemini/.test(bilinmeyen.detay));
 
+// ---------------------------------------------------------------- Sorun Gider raporu
+const Tn = await import('./tani.js');
+const kirli = 'C:\\Users\\Ayse Yilmaz\\jarvis hata gsk_abcdefghijklmnop1234 org_01abcdefghij AI_API_KEY=AIzaSyXXXXXXXXXXXXXXXX1234 ayse@ornek.com /Users/mehmet/x Bearer abc.def';
+const temiz = Tn.temizleMetin(kirli, '/Users/benim', '');
+t('rapor: Windows ve Mac kullanıcı adı yolu gizlenir', !/Ayse|Yilmaz|mehmet/.test(temiz) && temiz.includes('C:\\Users\\~') && temiz.includes('/Users/~'), temiz);
+t('rapor: Groq/Gemini anahtarı, hesap kimliği, e-posta ve Bearer gizlenir', !/gsk_|AIza|org_01|ayse@|abc\.def/.test(temiz), temiz);
+t('rapor: hata metni korunur', temiz.includes('jarvis hata'), temiz);
+t('rapor: ev klasörü ~ olur', Tn.temizleMetin('/Users/benim/Projects/jarvis', '/Users/benim', '') === '~/Projects/jarvis');
+const tb = Tn.taniBilgisi();
+t('rapor: sistem bilgisi ve olay listesi var', typeof tb.sistem.node === 'string' && Array.isArray(tb.olaylar));
+
+// ---------------------------------------------------------------- Mikrofon eşiği (web/src/lib/mikrofon.ts)
+const Mk = await import('../../web/src/lib/mikrofon.js');
+const sessizOda = new Mk.KonusmaEsigi();
+for (let i = 0; i < 60; i++) sessizOda.adim(0.002);
+t('mikrofon eşiği: sessiz odada en alt sınıra iner', Math.abs(sessizOda.esik - Mk.ESIK_EN_AZ) < 1e-9, sessizOda.esik);
+t('mikrofon eşiği: sessiz mikrofondaki konuşma (0,02) duyulur', sessizOda.adim(0.02) === true);
+const gurultulu = new Mk.KonusmaEsigi();
+for (let i = 0; i < 60; i++) gurultulu.adim(0.02);
+t('mikrofon eşiği: gürültülü odada gürültü konuşma sayılmaz', gurultulu.adim(0.02) === false && gurultulu.esik === Mk.ESIK_EN_COK, gurultulu.esik);
+const sifir = new Mk.KonusmaEsigi();
+for (let i = 0; i < 30; i++) sifir.adim(0);
+t('mikrofon eşiği: sayısal sessizlik tabanı düşürmez', sifir.esik === Mk.ESIK_EN_COK, sifir.esik);
+t('mikrofon: RMS hesabı', Mk.rmsOlc(new Uint8Array([128, 128])) === 0 && Math.abs(Mk.rmsOlc(new Uint8Array([192, 64])) - 0.5) < 1e-9);
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${ok} beyin testi geçti${fail ? `, ${fail} BAŞARISIZ` : ''}.`);
 process.exit(fail ? 1 : 0);

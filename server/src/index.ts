@@ -10,7 +10,8 @@ import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
 import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
-import { beyinRouter, modelHatasiCumlesi } from './beyin.js';
+import { beyinRouter, modelHatasiCumlesi, yereldenMi } from './beyin.js';
+import { konsoluDinle, taniBilgisi } from './tani.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
 import { bekciRouter, initBekci } from './bekci/index.js';
 import { baslat as toplantiBaslat, initToplanti, otomatikTartisma, toplantiBeyinDegisti, toplantiRouter } from './toplanti/index.js';
@@ -41,6 +42,8 @@ import { atolyeRouter, initAtolye } from './atolye/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
+// Sorun Gider raporu için son uyarı/hatalar bellekte tutulur (terminale yazılanlar aynen kalır)
+konsoluDinle();
 const ACCESS_TOKEN = process.env.ACCESS_TOKEN || '';
 // Tarayıcı istek başlığına yalnızca ASCII koyabiliyor: Türkçe harfli anahtar hiçbir cihazdan girilemez
 if (ACCESS_TOKEN && !/^[\x21-\x7E]+$/.test(ACCESS_TOKEN)) console.warn('[uyarı] ACCESS_TOKEN Türkçe harf, boşluk ya da desteklenmeyen karakter içeriyor; tarayıcılar bu anahtarı gönderemez. server/.env içinde yalnızca İngilizce harf ve rakamlardan oluşan bir anahtar yazın.');
@@ -350,6 +353,13 @@ app.get('/api/time', (_req, res) => res.json({ now: Date.now() }));
 
 // Açılış sekansındaki sistem kontrolleri: hepsi gerçek ölçüm.
 app.get('/api/health', async (_req, res) => res.json(await health(presence())));
+
+// Sorun Gider: sürüm, sistem ve son sunucu uyarıları (temizlenmiş). Uyarılar konuşmadan parça içerebilir: erişim
+// anahtarı yoksa yalnızca bu bilgisayardan okunur (aynı ağdaki biri göremesin).
+app.get('/api/tani', (req, res) => {
+  const b = taniBilgisi();
+  res.json(ACCESS_TOKEN || yereldenMi(req) ? b : { ...b, olaylar: null });
+});
 
 // Dinleyici cihaz çift alkışı duydu → tüm cihazlar "dikkat" (ya da süre doldu → geri uykuya)
 app.post('/api/attention', (req, res) => {

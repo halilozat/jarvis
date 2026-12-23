@@ -89,6 +89,22 @@ export const saveBeyin = (b: BeyinIstek) => fetch('/api/beyin', { method: 'POST'
 export const demoBeyin = () => fetch('/api/beyin/demo', { method: 'POST', headers: headers() }).then(r => beyinJson<BeyinDurumu>(r));
 export const resetBeyin = () => fetch('/api/beyin', { method: 'DELETE', headers: headers() }).then(r => beyinJson<BeyinDurumu>(r));
 
+// ---------- Sorun Gider ----------
+export interface SunucuOlayi { t: string; tur: 'uyari' | 'hata'; metin: string }
+export interface TaniBilgisi {
+  surum: { sha: string | null; kaynak: 'git' | 'zip' | null };
+  sistem: { platform: string; arch: string; node: string };
+  /** Erişim anahtarı yokken başka cihazdan bakılınca null (yalnızca bu bilgisayardan okunur) */
+  olaylar: SunucuOlayi[] | null;
+}
+export async function getTani(): Promise<TaniBilgisi> {
+  const r = await fetch('/api/tani', { headers: headers() });
+  if (r.status === 401) throw new Error('Erişim anahtarı geçersiz (401).');
+  if (r.status === 404) throw new Error('Sunucu bu ekrandan eski bir sürüm: güncelleme dosyasını (GUNCELLE) çalıştırıp Jarvis\'i yeniden başlatın.');
+  if (!r.ok) throw new Error(`Sunucu HTTP ${r.status} verdi.`);
+  return r.json();
+}
+
 export async function getState(): Promise<AppState> {
   const r = await fetch('/api/state', { headers: headers() });
   if (!r.ok) throw new Error(r.status === 401 ? 'yetkisiz — adresi ?token=... ile aç' : 'sunucuya ulaşılamadı');

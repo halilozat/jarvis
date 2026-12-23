@@ -5,6 +5,7 @@
 // atılır. Web Speech yoksa konuşma parçaları sunucunun ses tanımasına gönderilir.
 import { stt } from '../lib/api';
 import { SozToplayici, Vad, yankiMi } from './vad';
+import { mikrofonKisiti } from '../lib/mikrofon';
 
 export { benzerlik, SozToplayici, Vad, yankiMi } from './vad';
 
@@ -57,7 +58,7 @@ export class CanliDinleyici {
   }
 
   async baslat() {
-    this.akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.akis = await navigator.mediaDevices.getUserMedia({ audio: mikrofonKisiti({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }) });
     this.ctx = new AudioContext();
     const kaynak = this.ctx.createMediaStreamSource(this.akis);
     this.analiz = this.ctx.createAnalyser();

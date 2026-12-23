@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clientId, headers } from '../lib/api';
 import { CanliDinleyici } from '../toplanti/canli';
+import { mikrofonKisiti } from '../lib/mikrofon';
 import * as A from './api';
 import { ciz, G, Y, type CizimDurumu } from './cizim';
 import { Kaydedici } from './kayit';
@@ -242,7 +243,7 @@ export default function SahneModu({ onClose }: { onClose(): void }) {
         if (kam && kameraVideo.current) { akislar.current.push(kam); kameraVideo.current.srcObject = kam; await kameraVideo.current.play().catch(() => {}); d.current.kamera = kameraVideo.current; }
         else bilgi('Kamera açılamadı: kullanıcı yuvası boş kalır');
       }
-      const mik = secenek.kayit ? await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => null) : null;
+      const mik = secenek.kayit ? await navigator.mediaDevices.getUserMedia({ audio: mikrofonKisiti({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }) }).catch(() => null) : null;
       if (mik) akislar.current.push(mik);
       const din = new CanliDinleyici({
         sessizlikMs: secenek.sessizlik,

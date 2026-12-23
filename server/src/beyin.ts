@@ -134,7 +134,7 @@ export async function beyinTest(cfg: BeyinAyari, f: typeof fetch = fetch): Promi
 }
 
 /** ACCESS_TOKEN yoksa yalnızca bu bilgisayardan (Vite vekili de Host başlığını korur) */
-function yereldenMi(req: Request) {
+export function yereldenMi(req: Request) {
   const ip = req.socket.remoteAddress ?? '';
   const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
   return /^(::1|127\.|::ffff:127\.)/.test(ip) && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);

@@ -1,6 +1,8 @@
 // Mikrofon kaydı (MediaRecorder) → sunucuda RouteLLM ile yazıya çevrilir. iPhone'da Web Speech API güvenilir
 // olmadığı için asıl yol bu; Web Speech yalnızca yedek. Konuşma bitince (sessizlik) kendiliğinden durur.
 
+import { KonusmaEsigi, mikrofonKisiti, rmsOlc } from './mikrofon';
+
 export interface Recording { stop(): void }
 
 export function recorderSupported() {
@@ -40,7 +42,7 @@ export async function startRecording(h: {
 }): Promise<Recording> {
   const silenceMs = h.silenceMs ?? 1400, noSpeechMs = h.noSpeechMs ?? 6000, maxMs = h.maxMs ?? 15000;
   const ownStream = !h.stream;
-  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }));
+  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: mikrofonKisiti({ echoCancellation: true, noiseSuppression: true }) }));
   const mime = pickMime();
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
   const chunks: Blob[] = [];
@@ -66,10 +68,8 @@ export async function startRecording(h: {
   let stopped = false;
   let erkenSes = -1; // son erken kaydın alındığı konuşma anı (lastVoice); -1: yok
   const erkenMs = h.erkenMs ?? 500;
-  // Konuşma eşiği ortam gürültüsüne göre: gürültü tabanının 3 katı, 0,012–0,035 arası. Sabit 0,035 sessiz laptop/USB
-  // mikrofonlarında (yankı ve gürültü bastırma açıkken) hiç aşılmıyordu: seviye göstergesi oynuyor ama kayıt "konuşma
-  // yok" sayılıp sessizce atılıyordu. Taban, seviyenin en düşüğünü izler ve yavaş yükselir (konuşmayı gürültü sanmasın).
-  let taban = -1;
+  // Konuşma eşiği ortam gürültüsüne göre (mikrofon.ts): sabit eşik sessiz mikrofonlarda hiç aşılmıyordu
+  const esik = new KonusmaEsigi();
   let tepe = 0;
   let kendiliginden = false;
 
@@ -89,19 +89,13 @@ export async function startRecording(h: {
 
   const tick = () => {
     analyser.getByteTimeDomainData(buf);
-    let sum = 0;
-    for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
-    const rms = Math.sqrt(sum / buf.length);
+    const rms = rmsOlc(buf);
     h.onLevel?.(Math.min(1, rms * 4));
     const now = performance.now();
     if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 1000; lastVoice = now; } // uzun kör kaldıysa konuşma başlamış olabilir
-    if (!blind) {
-      tepe = Math.max(tepe, rms);
-      // Sayısal sessizlik (bağlam yeni açılınca gelen sıfırlar) taban sayılmaz: yoksa gürültülü odada eşik düşer, kayıt hiç bitmez
-      if (rms > 0.0005) taban = taban < 0 || rms < taban ? rms : taban + (rms - taban) * 0.01;
-    }
-    const esik = taban < 0 ? 0.035 : Math.min(0.035, Math.max(0.012, taban * 3));
-    if (rms > esik || blind) { heard = true; lastVoice = blind ? t0 : now; }
+    const konusma = !blind && esik.adim(rms);
+    if (!blind) tepe = Math.max(tepe, rms);
+    if (konusma || blind) { heard = true; lastVoice = blind ? t0 : now; }
     // Parçalar 250 ms'de bir gelir: 500 ms sessizlikte konuşmanın sonu kayıttadır
     if (h.onSessizlik && heard && !blind && erkenSes !== lastVoice && now - lastVoice > erkenMs && chunks.length) {
       erkenSes = lastVoice;
