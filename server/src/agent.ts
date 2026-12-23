@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildSystemPrompt } from './prompt.js';
-import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
+import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, beyinDinle, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
 import { TOOLS, runTool, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
 import { resolveFastPhoto, resolveSlowPhoto, type PhotoMode } from './photos.js';
@@ -18,6 +18,17 @@ import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
+
+/**
+ * Hafif istem: sağlayıcı tam istemi (≈12 bin token, araç tanımlarıyla) tek istekte kabul etmediyse (Groq ücretsiz
+ * katmanı dakikada 8 bin token: her istek 413) özelliğe bağlı protokoller ve araçlar çıkarılır, geçmiş kısalır.
+ * İlk 413'te öğrenilir; sağlayıcı değişince sıfırlanır.
+ */
+let hafif = false;
+beyinDinle(() => { hafif = false; });
+const HAFIF_ARACLAR = new Set(['get_markets', 'get_weather', 'wiki_lookup', 'hafiza_ekle', 'hafiza_sil']);
+/** İstek, modelin ya da hesabın tek seferde kabul ettiğinden büyük (Groq: "Request too large … tokens per minute") */
+export const istekBuyuk = (e: unknown) => e instanceof RouteLLMError && (e.status === 413 || /request too large|reduce your message size/i.test(e.body));
 
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const isOpening = (s: Sahne) => normalizeTr(s.ses).startsWith(normalizeTr(BRIEF_OPENING));
@@ -382,16 +393,17 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       : isBrief
       ? `${text}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula.]`
       : text + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '');
-  const messages: ChatMessage[] = [
-    { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice)) },
-    ...history.slice(-12).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
-    { role: 'user', content: userContent },
-  ];
+  const sistem = (): ChatMessage => ({ role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice), { hafif, gundem: isBrief }) });
+  const gecmis = () => history.slice(hafif ? -4 : -12).map(m => ({ role: m.role, content: m.text }) as ChatMessage);
+  const ilkGecmis = gecmis();
+  const messages: ChatMessage[] = [sistem(), ...ilkGecmis, { role: 'user', content: userContent }];
   const model = opts.image ? PHOTO_MODEL : CHAT_MODEL;
 
   // Komut yoksa haber aracı hiç sunulmaz: Jarvis kendiliğinden gündem anlatamaz. Diğer araçlar her zaman açık.
   // Her aracın çıktısı toolText'e eklenir; verifyVisual sayı/grafik/harita/alıntı görsellerini bu gerçek veriyle doğrular.
-  const tools = isBrief ? TOOLS : TOOLS.filter(t => t.function.name !== 'get_news');
+  const araclar = () => (isBrief ? TOOLS : TOOLS.filter(t => t.function.name !== 'get_news'))
+    .filter(t => !hafif || HAFIF_ARACLAR.has(t.function.name) || t.function.name === 'get_news');
+  let tools = araclar();
   let forceNews = isBrief;
   let retriedJson = false;
 
@@ -404,6 +416,15 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     try {
       res = await routellmStream(body, (_d, full) => parser.push(full).forEach(enqueue));
     } catch (e) {
+      if (!hafif && istekBuyuk(e)) {
+        hafif = true;
+        console.warn(`[beyin] istek ${PROVIDER.ad} (${model}) sınırını aşıyor; bundan sonra hafif istem kullanılıyor (haber, YouTube, kamera, ev, kitaplık araçları kapalı)`);
+        // Sistem istemi ve geçmiş yeniden kurulur; kullanıcı mesajı ve bu turda eklenen araç mesajları korunur
+        messages.splice(0, messages.length, sistem(), ...gecmis(), ...messages.slice(1 + ilkGecmis.length));
+        tools = araclar();
+        round--;
+        continue;
+      }
       if (forceNews && e instanceof RouteLLMError && e.status === 400) {
         forceNews = false; // sağlayıcı zorunlu tool_choice'u desteklemiyorsa 'auto' ile tekrar dene
         round--;

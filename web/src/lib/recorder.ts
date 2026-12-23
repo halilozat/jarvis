@@ -17,8 +17,9 @@ function pickMime(): string | undefined {
 
 export async function startRecording(h: {
   /** Konuşma algılandıysa kayıt; hiç konuşulmadıysa null (boşuna istek gönderilmez).
-   *  erkenGecerli: son onSessizlik kaydından sonra yeni konuşma olmadı (o kaydın yazısı kullanılabilir). */
-  onStop(blob: Blob | null, bilgi?: { erkenGecerli: boolean }): void;
+   *  erkenGecerli: son onSessizlik kaydından sonra yeni konuşma olmadı (o kaydın yazısı kullanılabilir).
+   *  kendiliginden: kayıt süre/sessizlikle kendisi bitti (stop() ile değil). tepe: kayıttaki en yüksek seviye (RMS). */
+  onStop(blob: Blob | null, bilgi?: { erkenGecerli: boolean; kendiliginden: boolean; tepe: number }): void;
   /** Konuşma erkenMs kadar susunca o ana kadarki kayıt (her sessizlikte bir kez). Yazıya çevirmeyi tam sessizlik
    *  süresini beklemeden başlatmak için: kayıt sürer, konuşma devam ederse yenisi gelir. */
   onSessizlik?(blob: Blob): void;
@@ -65,10 +66,17 @@ export async function startRecording(h: {
   let stopped = false;
   let erkenSes = -1; // son erken kaydın alındığı konuşma anı (lastVoice); -1: yok
   const erkenMs = h.erkenMs ?? 500;
+  // Konuşma eşiği ortam gürültüsüne göre: gürültü tabanının 3 katı, 0,012–0,035 arası. Sabit 0,035 sessiz laptop/USB
+  // mikrofonlarında (yankı ve gürültü bastırma açıkken) hiç aşılmıyordu: seviye göstergesi oynuyor ama kayıt "konuşma
+  // yok" sayılıp sessizce atılıyordu. Taban, seviyenin en düşüğünü izler ve yavaş yükselir (konuşmayı gürültü sanmasın).
+  let taban = -1;
+  let tepe = 0;
+  let kendiliginden = false;
 
-  const finish = () => {
+  const finish = (oto = false) => {
     if (stopped) return;
     stopped = true;
+    kendiliginden = oto;
     cancelAnimationFrame(raf);
     if (rec.state !== 'inactive') rec.stop();
   };
@@ -76,7 +84,7 @@ export async function startRecording(h: {
     source.disconnect();
     if (ownStream) stream.getTracks().forEach(t => t.stop());
     if (!h.ctx) ctx.close().catch(() => {});
-    h.onStop(heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
+    h.onStop(heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice, kendiliginden, tepe });
   };
 
   const tick = () => {
@@ -87,16 +95,22 @@ export async function startRecording(h: {
     h.onLevel?.(Math.min(1, rms * 4));
     const now = performance.now();
     if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 1000; lastVoice = now; } // uzun kör kaldıysa konuşma başlamış olabilir
-    if (rms > 0.035 || blind) { heard = true; lastVoice = blind ? t0 : now; }
+    if (!blind) {
+      tepe = Math.max(tepe, rms);
+      // Sayısal sessizlik (bağlam yeni açılınca gelen sıfırlar) taban sayılmaz: yoksa gürültülü odada eşik düşer, kayıt hiç bitmez
+      if (rms > 0.0005) taban = taban < 0 || rms < taban ? rms : taban + (rms - taban) * 0.01;
+    }
+    const esik = taban < 0 ? 0.035 : Math.min(0.035, Math.max(0.012, taban * 3));
+    if (rms > esik || blind) { heard = true; lastVoice = blind ? t0 : now; }
     // Parçalar 250 ms'de bir gelir: 500 ms sessizlikte konuşmanın sonu kayıttadır
     if (h.onSessizlik && heard && !blind && erkenSes !== lastVoice && now - lastVoice > erkenMs && chunks.length) {
       erkenSes = lastVoice;
       try { h.onSessizlik(new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' })); } catch { /* yok say */ }
     }
-    if ((heard && !blind && now - lastVoice > silenceMs) || (!heard && now - t0 > noSpeechMs) || now - t0 > (blind ? noSpeechMs : maxMs)) return finish();
+    if ((heard && !blind && now - lastVoice > silenceMs) || (!heard && now - t0 > noSpeechMs) || now - t0 > (blind ? noSpeechMs : maxMs)) return finish(true);
     raf = requestAnimationFrame(tick);
   };
   rec.start(250);
   raf = requestAnimationFrame(tick);
-  return { stop: finish };
+  return { stop: () => finish() };
 }

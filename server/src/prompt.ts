@@ -256,6 +256,26 @@ Konuşmalarda {{kullanici}} hakkında öğrendiğin ve not ettiğin şeyler (kö
 - {{kullanici}} şu an bu cihazdan konuşuyor: {{cihaz}}   (masaustu | tablet | telefon)
 - Son mesajın geldiği cihaz: {{onceki_cihaz}}`;
 
-export function buildSystemPrompt(vars: Record<string, string>): string {
-  return SYSTEM_PROMPT_TEMPLATE.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
+/**
+ * Hafif modda çıkarılan bölümler (başlığın başı). Groq'un ücretsiz katmanı dakikada ~8 bin token kabul ediyor; tam
+ * istem araç tanımlarıyla birlikte ~12 bin token tuttuğu için her istek 413 alıyordu. Kimlik, cevap şeması, doğruluk
+ * kuralları ve hafıza kalır; özelliğe bağlı protokoller (ve agent.ts'te onların araçları) çıkar.
+ */
+const HAFIF_MODDA_YOK = ['Gündem özeti protokolü', 'Kendini tanıtma', 'YouTube ve videolar', 'Kamera', 'Akıllı ev', 'Kahve falı', 'Kitaplık', 'Uzay Laboratuvarı'];
+
+const HAFIF_MOD_NOTU = `# Hafif mod
+- Şu anki beynin ücretsiz katman sınırı küçük olduğu için hafif moddasın: haber, YouTube, kamera, akıllı ev, kitaplık, kahve falı ve uzay laboratuvarı araçların bu modda kapalı.
+- Bunlardan biri istenirse uydurma; kısaca "Bu özellik şu anki ücretsiz beyinde kapalı efendim. Ayarlar → Beyin'den Gemini'ye geçerseniz açılır." de.`;
+
+export function buildSystemPrompt(vars: Record<string, string>, o: { hafif?: boolean; gundem?: boolean } = {}): string {
+  let sablon = SYSTEM_PROMPT_TEMPLATE;
+  if (o.hafif) {
+    const cikar = HAFIF_MODDA_YOK.filter(b => !(o.gundem && b === 'Gündem özeti protokolü'));
+    // Üst düzey bölümler ("# ") ayrılır; alt bölümler ("## ") üst bölümüyle birlikte kalır ya da gider
+    const bolumler = sablon.split(/\n(?=# )/).filter(b => !cikar.some(c => b.startsWith(`# ${c}`)));
+    const son = bolumler.findIndex(b => b.startsWith('# Şu anki bağlam'));
+    bolumler.splice(son < 0 ? bolumler.length : son, 0, HAFIF_MOD_NOTU);
+    sablon = bolumler.join('\n');
+  }
+  return sablon.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
 }

@@ -59,7 +59,8 @@ export const SAGLAYICILAR: Saglayici[] = [
       vision: [/llama-4-maverick/, /llama-4-scout/],
       stt: [/^whisper-large-v3-turbo$/, /^whisper-large-v3$/],
     },
-    varsayilan: { chat: 'llama-3.3-70b-versatile', vision: 'meta-llama/llama-4-scout-17b-16e-instruct', stt: 'whisper-large-v3-turbo' },
+    // llama-3.3-70b-versatile 16 Ağustos 2026'da kapandı (Groq changelog: yerine gpt-oss-120b); liste alınamazsa çalışan model
+    varsayilan: { chat: 'openai/gpt-oss-120b', vision: 'meta-llama/llama-4-scout-17b-16e-instruct', stt: 'whisper-large-v3-turbo' },
   },
   {
     id: 'openai', ad: 'OpenAI', ucretsiz: false,
@@ -133,7 +134,7 @@ export function modelSec(s: Saglayici, rol: Rol, liste: string[]): string | unde
   // Sohbet/görüntü için deneme, hafif ve ses türevleri elenir; ses rollerinde kalıp zaten ses modelini adlandırır
   const sesRolu = rol === 'stt' || rol === 'tts';
   for (const re of s.tercih[rol] ?? []) {
-    const uyan = liste.filter(m => re.test(m) && (sesRolu || !/preview|exp|lite|nano|audio|realtime|search|tts|transcribe/i.test(m))).sort(yeni);
+    const uyan = liste.filter(m => re.test(m) && (sesRolu || !/preview|exp|lite|nano|audio|realtime|search|tts|transcribe|guard|classif/i.test(m))).sort(yeni);
     if (uyan.length) return uyan[0];
   }
   return s.varsayilan[rol];

@@ -360,7 +360,7 @@ export default function App() {
   const lastActive = useRef(Date.now());
   const cancelWakeRef = useRef<(() => void) | null>(null);
 
-  const flash = (t: string) => { setToast(t); setTimeout(() => setToast(null), 3200); };
+  const flash = (t: string, ms = 3200) => { setToast(t); setTimeout(() => setToast(null), ms); };
 
   const syncReply = (l: Live) => setReply({ ...l.base, sahneler: l.scenes.slice() });
 
@@ -936,6 +936,8 @@ export default function App() {
           const l = liveRef.current;
           if (l) { l.ended = true; wakeLive(l); }
           setPreCaption(''); setCore('idle'); setTelemetry(t => [...t, 'hata: ' + e.error]);
+          // Önceden yalnızca telemetriye yazılıyordu: kullanıcı "Jarvis cevap vermiyor" sanıyordu
+          flash(e.error, 9000);
           break;
         }
         case 'handoff':
@@ -1390,7 +1392,14 @@ export default function App() {
           recRef.current = null;
           try { hizliTanima?.stop(); } catch { /* */ }
           if (hizli) return; // komut zaten uygulandı
-          if (!blob) { setCore(c => (c === 'listening' ? 'idle' : c)); return; }
+          if (!blob) {
+            setCore(c => (c === 'listening' ? 'idle' : c));
+            // Önceden sessizce boşa dönüyordu ("mikrofon açık ama dinlemiyor"): kayıt kendiliğinden bittiyse nedenini söyle
+            if (bilgi?.kendiliginden) flash(bilgi.tepe < 0.002
+              ? 'Sizi duyamadım efendim: mikrofondan hiç ses gelmiyor. Bilgisayarın ses ayarlarında doğru mikrofonun seçili ve açık olduğunu kontrol edin.'
+              : 'Sizi duyamadım efendim: mikrofon sesi çok düşük geliyor. Mikrofona yakın konuşun ya da bilgisayarın ses ayarlarından giriş seviyesini artırın.', 7000);
+            return;
+          }
           setInterim('anlıyorum…');
           try {
             const e = bilgi?.erkenGecerli ? erken : null;

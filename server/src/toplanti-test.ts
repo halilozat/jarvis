@@ -99,6 +99,9 @@ ok('tutanak doğrulama', tutanakDogrula('{"title":"T","summary":"Ö","decisions"
   ok('varsayılan: farklı aileler', aile(m.jarvis) !== aile(m.friday) && !m.ayniAile && /flash-lite/.test(m.hakem), `${m.jarvis} / ${m.friday} / ${m.hakem}`);
   const e = modelleriSec([], { jarvis: 'a-model', friday: 'b-model', hakem: 'c' });
   ok('.env modelleri öncelikli', e.jarvis === 'a-model' && e.friday === 'b-model' && e.kaynak === 'env');
+  // Groq, Llama 3.3 kapandıktan sonra: /llama/ kalıbı llama-guard'a düşüyordu ("text classification models do not support streaming")
+  const g = modelleriSec(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-safeguard-20b', 'meta-llama/llama-guard-4-12b', 'meta-llama/llama-prompt-guard-2-86m', 'llama-3.1-8b-instant', 'whisper-large-v3-turbo'], {}, 'openai/gpt-oss-120b');
+  ok('Groq: sınıflandırma (guard) modelleri seçilmez', g.jarvis === 'openai/gpt-oss-120b' && ![g.jarvis, g.friday, g.hakem].some(m => /guard/.test(m)), `${g.jarvis} / ${g.friday} / ${g.hakem}`);
 }
 // 6) Motor: demo senaryosu uçtan uca (LLM yok; olaylar sırayla)
 {

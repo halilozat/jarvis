@@ -9,7 +9,13 @@ if (urlToken) {
   safeSet('jarvis.token', urlToken);
   history.replaceState(null, '', location.pathname);
 }
-export const token = safeGet('jarvis.token') || '';
+/** Erişim anahtarı yalnızca ASCII olabilir: başlığa Türkçe harf (ş, ğ…) girince tarayıcı her isteği göndermeden reddediyor
+ *  ("Failed to execute 'fetch' … non ISO-8859-1 code point") ve uygulama tamamen kilitleniyordu. */
+export const tokenGecerli = (t: string) => /^[\x21-\x7E]+$/.test(t);
+const kayitliToken = safeGet('jarvis.token') || '';
+// Eskiden kaydedilmiş bozuk anahtar silinir: sunucu 401 verir ve anahtar ekranı yeniden açılır
+if (kayitliToken && !tokenGecerli(kayitliToken)) { try { localStorage.removeItem('jarvis.token'); } catch { /* yok say */ } }
+export const token = tokenGecerli(kayitliToken) ? kayitliToken : '';
 
 export const clientId = (() => {
   let id = sessionStorage.getItem('jarvis.client');

@@ -62,13 +62,20 @@ export function beyinDosyasi(): BeyinDosyasi | null {
   try { return JSON.parse(fs.readFileSync(BEYIN_DOSYA, 'utf8')); } catch { return null; }
 }
 
+/**
+ * Yapıştırılan anahtarı temizler: API anahtarlarında boşluk olmaz; kopyalarken gelen boşluk, satır sonu, görünmez
+ * karakter (sıfır genişlikli boşluk, BOM) ve çevreleyen tırnaklar atılır. Bunlar istek başlığına girince Node isteği
+ * hiç göndermiyor ("ByteString") ve kullanıcı yalnızca "Servise ulaşılamadı" görüyordu.
+ */
+export const anahtarTemizle = (k: string) => k.replace(/[\s\u200B-\u200D\u2060\uFEFF]+/g, '').replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '');
+
 /** Ayarı uygular (null = demo). Model boşsa sağlayıcının varsayılanı. */
 export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   const s = (cfg && saglayici(cfg.saglayici)) || saglayici('abacus')!;
   const m = cfg?.modeller ?? {};
   const v = s.varsayilan;
   PROVIDER = s;
-  API_KEY = cfg?.anahtar?.trim() ?? '';
+  API_KEY = anahtarTemizle(cfg?.anahtar ?? '');
   BASE_URL = (cfg?.adres?.trim() || s.baseUrl).replace(/\/+$/, '');
   CHAT_MODEL = m.chat || v.chat || '';
   // Sohbet modeli görüntü de anlıyorsa (Gemini, OpenAI, Claude) seçilen sohbet modeli; ayrı görüntü modeli varsa (Groq, Abacus) o
@@ -116,8 +123,36 @@ export class RouteLLMError extends Error {
   }
 }
 
+const uyu = (ms: number, signal?: AbortSignal | null) => new Promise<void>(r => {
+  const t = setTimeout(r, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true });
+});
+
+/** Geçici hatada beklenecek süre: 502/503 (sağlayıcı yoğun: Gemini "high demand") ve kısa Retry-After'lı 429 (Groq dakikalık sınır) */
+function beklemeSuresi(res: Response, deneme: number): number | null {
+  if (res.status === 502 || res.status === 503) return 1500 * (deneme + 1) ** 2; // 1,5 sn, 6 sn
+  if (res.status === 429) {
+    const sn = Number(res.headers.get('retry-after'));
+    if (Number.isFinite(sn) && sn > 0 && sn <= 20) return sn * 1000 + 250;
+  }
+  return null;
+}
+
+/** fetch + geçici hatalarda en fazla iki yeniden deneme (istek baştan gider; akış başlamadan önce). Kalıcı hata olduğu gibi döner. */
+export async function istekGonder(url: string, init: RequestInit): Promise<Response> {
+  for (let deneme = 0; ; deneme++) {
+    const res = await fetch(url, init);
+    if (res.ok || deneme >= 2 || init.signal?.aborted) return res;
+    const bekle = beklemeSuresi(res, deneme);
+    if (bekle === null) return res;
+    await res.body?.cancel().catch(() => {});
+    console.warn(`[beyin] ${PROVIDER.ad} HTTP ${res.status}; ${(bekle / 1000).toFixed(1)} sn sonra yeniden deneniyor (${deneme + 1}/2)`);
+    await uyu(bekle, init.signal);
+  }
+}
+
 export async function routellm<T = any>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
-  const res = await fetch(BASE_URL + path, {
+  const res = await istekGonder(BASE_URL + path, {
     method,
     headers: { ...yetki(), 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -142,7 +177,7 @@ export interface StreamResult {
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
   const t0 = performance.now();
-  const res = await fetch(BASE_URL + '/chat/completions', {
+  const res = await istekGonder(BASE_URL + '/chat/completions', {
     method: 'POST',
     headers: { ...yetki(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, stream: true }),

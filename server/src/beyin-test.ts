@@ -98,6 +98,38 @@ t('test: özel sağlayıcıda adres zorunlu', !t5.ok && /adres/i.test(t5.hata ??
 const t6 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, (async () => { throw new Error('ağ yok'); }) as typeof fetch);
 t('test: ağ hatası → servise ulaşılamadı', !t6.ok && /ulaşılamadı/.test(t6.hata ?? ''), t6);
 
+// ---------------------------------------------------------------- YouTube yorumlarındaki hatalar (Aralık 2026)
+t('Groq: liste yoksa çalışan model (Llama 3.3 70B kapandı)', P.modelSec(s('groq'), 'chat', []) === 'openai/gpt-oss-120b', P.modelSec(s('groq'), 'chat', []));
+t('anahtar temizliği: boşluk, satır sonu, görünmez karakter, tırnak', R.anahtarTemizle(' "AIza\u200BSy abc"\n') === 'AIzaSyabc', R.anahtarTemizle(' "AIza\u200BSy abc"\n'));
+const h413 = B.hataCumlesi(413, '{"error":{"message":"Request too large for model `openai/gpt-oss-120b` … on tokens per minute (TPM): Limit 8000, Requested 12659, please reduce your message size"}}');
+t('hata: Groq 413 → sınır ve ne yapılacağı', /8000/.test(h413) && /12659/.test(h413) && /Gemini/.test(h413), h413);
+t('hata: Gemini 503 → yoğunluk', /yoğun/.test(B.hataCumlesi(503, 'This model is currently experiencing high demand.')));
+t('hata: sınıflandırma modeli → başka model seçin', /sohbet için değil/.test(B.hataCumlesi(400, '{"error":{"message":"text classification models do not support streaming"}}')));
+t('ağ hatası: başlıkta Türkçe harf → anahtar karakteri', /geçersiz bir karakter/.test(B.agHatasiCumlesi(new TypeError('Cannot convert argument to a ByteString because the character at index 7 has a value of 351 which is greater than 255.'))));
+t('ağ hatası: zaman aşımı', /zamanında/.test(B.agHatasiCumlesi(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }))));
+t('ağ hatası: DNS', /adresi bulunamadı/.test(B.agHatasiCumlesi(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND x' } }))));
+t('model hatası: RouteLLMError → cümle', /yoğun/.test(B.modelHatasiCumlesi(new R.RouteLLMError(503, 'high demand'))));
+const t8 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, (async () => { throw new TypeError('Cannot convert argument to a ByteString because the character at index 3 has a value of 287 which is greater than 255.'); }) as typeof fetch);
+t('test: anahtarda Türkçe harf → "ulaşılamadı" değil karakter uyarısı', !t8.ok && /karakter/.test(t8.hata ?? '') && !/ulaşılamadı/.test(t8.hata ?? ''), t8);
+let n9 = 0;
+const t9 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, sahte(cevap(200, { data: [] }), () => (n9++ ? cevap(200, { choices: [{ message: { content: 'Hazırım efendim.' } }] }) : cevap(503, 'high demand'))));
+t('test: 503 bir kez yeniden denenir', t9.ok && n9 === 2, { t9, n9 });
+{
+  const asil = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = (async () => (n++ === 0 ? new Response('high demand', { status: 503 }) : new Response('{}', { status: 200 }))) as typeof fetch;
+  const r1 = await R.istekGonder('https://ornek.test/chat/completions', { method: 'POST' });
+  const n1 = n; n = 0;
+  globalThis.fetch = (async () => { n++; return new Response('bad', { status: 400 }); }) as typeof fetch;
+  const r2 = await R.istekGonder('https://ornek.test/chat/completions', { method: 'POST' });
+  globalThis.fetch = asil;
+  t('istek: 503 yeniden denenir, 400 denenmez', r1.ok && n1 === 2 && r2.status === 400 && n === 1, { n1, n });
+}
+const PR = await import('./prompt.js');
+const tamIstem = PR.buildSystemPrompt({}), hafifIstem = PR.buildSystemPrompt({}, { hafif: true });
+t('hafif istem: yarıdan kısa, şema ve hafıza kalır, protokoller gider', hafifIstem.length < tamIstem.length * 0.65 && /# Cevap formatı/.test(hafifIstem) && /# Hafıza/.test(hafifIstem) && !/# Kahve falı|# YouTube|# Gündem özeti/.test(hafifIstem) && hafifIstem.indexOf('# Hafif mod') < hafifIstem.indexOf('# Şu anki bağlam'), { tam: tamIstem.length, hafif: hafifIstem.length });
+t('hafif istem: brifingde gündem protokolü kalır', /# Gündem özeti protokolü/.test(PR.buildSystemPrompt({}, { hafif: true, gundem: true })));
+
 // ---------------------------------------------------------------- Demo niyetleri
 const niyet: [string, string][] = [
   ['Jarvis, aydınlat beni', 'brifing'], ['gündemde ne var', 'brifing'], ['hava nasıl', 'hava'], ['bugün yağmur yağacak mı', 'hava'],

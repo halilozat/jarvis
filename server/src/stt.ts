@@ -1,7 +1,7 @@
 // Ses tanıma (STT) RouteLLM'den: tarayıcının Web Speech API'si iPhone'da güvenilir değil, yalnızca yedek.
 // Ölçüm (5 Ekim 2026): /audio/transcriptions RouteLLM'de yok (404). Ses girdili sohbet modelleri arasında
 // gemini-2.5-flash 2,7 sn'de birebir doğru yazdı; gemini-2.5-pro 9 sn; gpt-audio-1.5 metni bozdu.
-import { BASE_URL, MOCK, PROVIDER, STT_MODEL, beyinDinle, routellm, yetki, type ChatResponse } from './routellm.js';
+import { BASE_URL, MOCK, PROVIDER, RouteLLMError, STT_MODEL, beyinDinle, istekGonder, routellm, yetki, type ChatResponse } from './routellm.js';
 
 export { STT_MODEL };
 /** Sunucuda ses tanıma var mı (yoksa istemci tarayıcının ses tanımasını kullanır) */
@@ -52,13 +52,15 @@ export async function transcribe(audio: Buffer, mime: string, baglam: string[] =
     form.append('model', STT_MODEL);
     form.append('language', 'tr');
     form.append('prompt', ['Jarvis', 'Ultron', ...baglam.slice(-2)].join('. ').slice(0, 600));
-    const r = await fetch(`${BASE_URL}/audio/transcriptions`, { method: 'POST', headers: yetki(), body: form }).catch(() => null);
+    let agHata: unknown = null;
+    const r = await istekGonder(`${BASE_URL}/audio/transcriptions`, { method: 'POST', headers: yetki(), body: form }).catch(e => { agHata = e; return null; });
     if (r?.ok) {
       transcriptionsEndpoint = true;
       const j: any = await r.json();
       return { text: hitapDuzelt(String(j.text ?? '').trim()), model: STT_MODEL, ms: Date.now() - t0 };
     }
-    if (PROVIDER.stt === 'transcriptions') throw new Error(`ses tanıma HTTP ${r?.status ?? 'bağlantı yok'}`);
+    // Nedeni kaybolmasın (kota, anahtar, ağ): kullanıcıya hataCumlesi ile söylenir
+    if (PROVIDER.stt === 'transcriptions') throw r ? new RouteLLMError(r.status, await r.text().catch(() => '')) : agHata;
     transcriptionsEndpoint = false;
   }
 

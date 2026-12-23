@@ -10,7 +10,7 @@ import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
 import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
-import { beyinRouter } from './beyin.js';
+import { beyinRouter, modelHatasiCumlesi } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
 import { bekciRouter, initBekci } from './bekci/index.js';
 import { baslat as toplantiBaslat, initToplanti, otomatikTartisma, toplantiBeyinDegisti, toplantiRouter } from './toplanti/index.js';
@@ -42,6 +42,8 @@ import { atolyeRouter, initAtolye } from './atolye/index.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
 const ACCESS_TOKEN = process.env.ACCESS_TOKEN || '';
+// Tarayıcı istek başlığına yalnızca ASCII koyabiliyor: Türkçe harfli anahtar hiçbir cihazdan girilemez
+if (ACCESS_TOKEN && !/^[\x21-\x7E]+$/.test(ACCESS_TOKEN)) console.warn('[uyarı] ACCESS_TOKEN Türkçe harf, boşluk ya da desteklenmeyen karakter içeriyor; tarayıcılar bu anahtarı gönderemez. server/.env içinde yalnızca İngilizce harf ve rakamlardan oluşan bir anahtar yazın.');
 const DATA_FILE = path.join(__dirname, '..', 'data', 'state.json');
 const DEVICES: Device[] = ['masaustu', 'tablet', 'telefon'];
 
@@ -597,8 +599,10 @@ app.post('/api/chat', async (req, res) => {
     res.json({ ok: true, scenes: total });
   } catch (e: any) {
     console.error(e);
-    broadcast({ type: 'error', error: String(e?.message || e), origin: client });
-    res.status(500).json({ error: String(e?.message || e) });
+    // Kullanıcıya ham "Model servisi 413: {…}" değil, ne yapacağını söyleyen cümle
+    const hata = modelHatasiCumlesi(e);
+    broadcast({ type: 'error', error: hata, origin: client });
+    res.status(500).json({ error: hata });
   } finally {
     busy = false;
     setLabRequest(null);
@@ -637,8 +641,9 @@ app.post('/api/stt', express.raw({ type: ['audio/*', 'application/octet-stream']
     console.log(`[stt] ${r.model} · ${mime.split(';')[0]} · ${Math.round(req.body.length / 1024)} KB · ${r.ms} ms · "${r.text.slice(0, 60)}"`);
     res.json(r);
   } catch (e: any) {
-    console.warn(`[stt] ${STT_MODEL} başarısız: ${String(e?.message || e).slice(0, 120)}`);
-    res.status(502).json({ error: 'ses yazıya çevrilemedi' });
+    console.warn(`[stt] ${STT_MODEL} başarısız: ${String(e?.message || e).slice(0, 300)}`);
+    // Nedeni de gitsin (kota, yoğunluk, anahtar…): istemci "Ses yazıya çevrilemedi: <neden>" gösterir
+    res.status(502).json({ error: modelHatasiCumlesi(e) });
   }
 });
 

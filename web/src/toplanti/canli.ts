@@ -38,6 +38,8 @@ export class CanliDinleyici {
   /** Karakterin en son konuştuğu an (yankı süzgecinin zaman penceresi) */
   private sonKarakterSesi = -Infinity;
   private kapali = false;
+  /** Tarayıcının canlı tanıması çalışmıyor ('network' üst üste): yeniden başlatılmaz */
+  private tanimaKapali = false;
   /** Anlık ses seviyesi 0..1 (dalga formu) */
   seviye = 0;
 
@@ -71,7 +73,11 @@ export class CanliDinleyici {
     r.lang = 'tr-TR';
     r.continuous = true;
     r.interimResults = true;
+    // Brave gibi tarayıcılarda canlı tanıma her denemede 'network' verir: önceden sessizce sonsuz döngüde yeniden
+    // başlıyordu. Üç kez üst üste olursa bir kez söylenir ve bırakılır (söz yine kayıt + sunucu tanımasıyla alınır).
+    let agHatasi = 0;
     r.onresult = (e: any) => {
+      agHatasi = 0;
       // Karakter konuşurken (ve araya girilmediyse) gelen metin büyük ihtimalle hoparlör sesi: tutma
       const yoksay = this.o.konusuyorMu() && !this.araGirildi;
       const son = e.results[e.results.length - 1];
@@ -80,8 +86,14 @@ export class CanliDinleyici {
       if (!yoksay) this.o.onAra?.(this.toplayici.metin());
     };
     r.onstart = () => iz('tanıma başladı');
-    r.onerror = (e: any) => { iz('tanıma hatası:', e.error); if (!['no-speech', 'aborted', 'network'].includes(e.error)) this.o.onHata?.(`ses tanıma: ${e.error}`); };
-    r.onend = () => { iz('tanıma bitti, yeniden başlıyor'); this.toplayici.yenidenBasladi(); if (!this.kapali) try { r.start(); } catch { /* zaten çalışıyor */ } };
+    r.onerror = (e: any) => {
+      iz('tanıma hatası:', e.error);
+      if (e.error === 'network' && ++agHatasi === 3) {
+        this.tanimaKapali = true;
+        this.o.onHata?.('Bu tarayıcının canlı ses tanıması çalışmıyor (Brave gibi bazı tarayıcılar desteklemiyor). Toplantı için Chrome ya da Edge kullanın.');
+      } else if (!['no-speech', 'aborted', 'network'].includes(e.error)) this.o.onHata?.(`ses tanıma: ${e.error}`);
+    };
+    r.onend = () => { iz('tanıma bitti, yeniden başlıyor'); this.toplayici.yenidenBasladi(); if (!this.kapali && !this.tanimaKapali) try { r.start(); } catch { /* zaten çalışıyor */ } };
     r.start();
     this.tanima = r;
   }
